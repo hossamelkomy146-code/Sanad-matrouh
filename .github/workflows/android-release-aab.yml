@@ -43,7 +43,7 @@ jobs:
           fi
 
       - name: Type-check TypeScript (lint gate)
-        run: npm run lint
+        run: npm install & npm run lint
 
       - name: Build web app & sync lean Android assets
         env:
