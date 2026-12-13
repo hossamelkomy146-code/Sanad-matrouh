@@ -1,0 +1,23 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Workspace & local IDE artifacts
+.aistudio/
+.data/
+.idea/
+
+# Android local build outputs & release signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore

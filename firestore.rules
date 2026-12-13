@@ -1,0 +1,3057 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /{document=**} {
+   allow read, write: if false;
+  }
+  function emVer() {
+   return request.auth != null && request.auth.token.email_verified == true;
+  }
+  function ver() {
+   return request.auth != null && (request.auth.token.get('email_verified', false) || 'phone_number' in request.auth.token);
+  }
+  function inc() {
+   return request.resource.data;
+  }
+  function ex() {
+   return resource.data;
+  }
+  function uid() {
+   return request.auth.uid;
+  }
+  function now() {
+   return request.time;
+  }
+  function chg(keys) {
+   return inc().diff(ex()).affectedKeys().hasOnly(keys);
+  }
+  function noChg(keys) {
+   return !inc().diff(ex()).affectedKeys().hasAny(keys);
+  }
+  function frTs() {
+   return inc().createdAt == request.time && inc().updatedAt == request.time;
+  }
+  function kpTs() {
+   return inc().createdAt == ex().createdAt && inc().updatedAt == request.time;
+  }
+  function oId(v) {
+   return v is string && (v == '' || vid(v));
+  }
+  function oS0(data, k, hi) {
+   return !(k in data) || (data[k] is string && data[k].size() <= hi);
+  }
+  function oNum(data, k, lo, hi) {
+   return !(k in data) || (data[k] is number && data[k] >= lo && data[k] <= hi);
+  }
+  function oInt(data, k, lo, hi) {
+   return !(k in data) || (data[k] is int && data[k] >= lo && data[k] <= hi);
+  }
+  function oEmp(k) {
+   return !(k in inc()) || inc()[k] == '';
+  }
+  function oBool(data, k) {
+   return !(k in data) || data[k] is bool;
+  }
+  function oIdK(data, k) {
+   return !(k in data) || oId(data[k]);
+  }
+  function isStatus4(s) {
+   return s in ['pending', 'approved', 'rejected', 'suspended'];
+  }
+  function oNow(k) {
+   return !(k in inc()) || inc()[k] == request.time || (k in ex() && inc()[k] == ex()[k]);
+  }
+  function cCanc(sts) {
+   return isMe(ex().customerId) && ex().status in sts && inc().status == 'cancelled' && chg(['status', 'updatedAt']);
+  }
+  function cRate(st) {
+   return isMe(ex().customerId) && ex().status == st && isInt(inc().customerRating, 1, 5) && chg(['customerRating', 'customerRatingNote', 'updatedAt']);
+  }
+  function cAck() {
+   return isMe(ex().customerId) && inc().customerNotified && chg(['customerNotified', 'updatedAt']);
+  }
+  function cCancR(sts) {
+   return isMe(ex().customerId)
+    && ex().status in sts
+    && inc().status == 'cancelled'
+    && inc().cancelledByRole == 'customer'
+    && !inc().supervisorSeen
+    && inc().cancelledAt == now()
+    && chg(['status', 'cancellationReason', 'cancelledByRole', 'supervisorSeen', 'cancelledAt', 'updatedAt']);
+  }
+  function rejResub(id) {
+   return isMe(id)
+    && ex().status == 'rejected'
+    && inc().status == 'pending'
+    && !inc().active
+    && !inc().isOnline
+    && (inc().rejectionReason + inc().approvedByUid + inc().approvedByName) == '';
+  }
+  function okRepay() {
+   return ex().status != 'cancelled'
+    && ex().paymentMethod in ['salary', 'installment3']
+    && 'paidInstallments' in inc()
+    && isValidPaidInstallments(inc().paidInstallments)
+    && (ex().paymentMethod == 'installment3'
+    || (inc().paidInstallments.size() <= 1 && inc().paidInstallments.hasOnly([1])))
+    && isMe(inc().lastPaymentRecordedBy)
+    && inc().lastPaymentRecordedAt == now();
+  }
+  function empPayOk() {
+   return inc().paymentMethod in ['cod', 'instapay_wallet', 'visa'] || (inc().companyName.size() >= 2 && (isSup() || isVerifiedEmployee()));
+  }
+  function isCeoSub(d) {
+   return staffRole(d) in ['internal_hr', 'general', 'scoped', 'customer_service'];
+  }
+  function isGenSub(d) {
+   return staffRole(d) in ['scoped', 'customer_service'];
+  }
+  function okUniq(key, rx) {
+   return vid(key) && key.matches(rx) && ver() && only(inc(), ['userId', 'createdAt']) && isMe(inc().userId) && inc().createdAt == now();
+  }
+  function docEx(col, id) {
+   return exists(/databases/$(database)/documents/$(col)/$(id));
+  }
+  function docGet(col, id) {
+   return get(/databases/$(database)/documents/$(col)/$(id)).data;
+  }
+  function vid(id) {
+   return id is string && id.size() >= 1 && id.size() <= 128;
+  }
+  function emailToId(email) {
+   return email.lower().replace('[^a-z0-9]', '_');
+  }
+  function hasEm() {
+   return request.auth != null && request.auth.token.get('email_verified', false);
+  }
+  function isOwnEm() {
+   return request.auth.token.email.lower() in [
+    'hossamelkomy146@gmail.com',
+    'hossamelkomy84@gmail.com'
+   ];
+  }
+  function siteOwn() {
+   return hasEm() && isOwnEm();
+  }
+  function hasSupDoc() {
+   return hasEm() && exists(/databases/$(database)/documents/supervisors/$(myEmId()));
+  }
+  function supDoc() {
+   return get(/databases/$(database)/documents/supervisors/$(myEmId())).data;
+  }
+  function isActiveSupDoc(d) {
+   return d.get('active', true);
+  }
+  function staffRole(d) {
+   return d.get('role', 'general');
+  }
+  function supMatchR(d, roles) {
+   return d.get('active', true) && d.get('role', 'general') in roles;
+  }
+  function supHasR(roles) {
+   let p = /databases/$(database)/documents/supervisors/$(myEmId());
+   return exists(p) && supMatchR(get(p).data, roles);
+  }
+  function isSupRoles(roles) {
+   return hasEm() && supHasR(roles);
+  }
+  function ownOrRoles(roles) {
+   return hasEm() && (isOwnEm() || supHasR(roles));
+  }
+  function isCeo() {
+   return isSupRoles(['ceo']);
+  }
+  function isCs() {
+   return isSupRoles(['customer_service']);
+  }
+  function opsOwn() {
+   return ownOrRoles(['ceo']);
+  }
+  function finAdm() {
+   return ownOrRoles(['cfo']);
+  }
+  function isSup() {
+   return ownOrRoles(['ceo', 'general', 'scoped']);
+  }
+  function allRoles() {
+   return ['ceo', 'cfo', 'internal_hr', 'general', 'scoped', 'customer_service'];
+  }
+  function opsHr() {
+   return ownOrRoles(['ceo', 'general', 'internal_hr']);
+  }
+  function ceoHr() {
+   return ownOrRoles(['ceo', 'internal_hr']);
+  }
+  function anyStaff() {
+   return ownOrRoles(allRoles());
+  }
+  function supMatchSc(d, roles, scs) {
+   let r = d.get('role', 'general');
+   return d.get('active', true) && (r in roles || (r == 'scoped' && d.get('scopes', []).hasAny(scs)));
+  }
+  function supHasSc(roles, scs) {
+   let p = /databases/$(database)/documents/supervisors/$(myEmId());
+   return exists(p) && supMatchSc(get(p).data, roles, scs);
+  }
+  function scAud(scs) {
+   return hasEm() && (isOwnEm() || supHasSc(['ceo', 'general', 'cfo', 'customer_service'], scs));
+  }
+  function scA(sc) {
+   return scAud([sc]);
+  }
+  function scSvc(sc) {
+   return hasEm() && (isOwnEm() || supHasSc(['ceo', 'general', 'customer_service'], [sc]));
+  }
+  function scFin(sc) {
+   return hasEm() && (isOwnEm() || supHasSc(['ceo', 'general', 'cfo'], [sc]));
+  }
+  function hScs(scs) {
+   return hasEm() && (isOwnEm() || supHasSc(['ceo', 'general'], scs));
+  }
+  function hSc(sc) { return hScs([sc]); }
+  function scSt() { return hSc('store_ops'); }
+  function scAp() { return hSc('sanad_apartments'); }
+  function scHr() { return hSc('users_hr'); }
+  function scCl() { return hSc('sanad_clinic'); }
+  function scCr() { return hSc('sanad_car'); }
+  function scOc() { return hSc('sanad_occasions'); }
+  function scRd() { return hSc('sanad_roadside'); }
+  function scCf() { return hSc('sanad_craftsman'); }
+  function scWt() { return hSc('sanad_water'); }
+  function scMv() { return hSc('sanad_moving'); }
+  function scCs() { return hSc('sanad_car_sales'); }
+  function scLf() { return hSc('sanad_lost_found'); }
+  function scStMob() { return hScs(['store_ops', 'mobile_accessories']); }
+  function scProd(c) { return hScs(c == 'mobile_accessories' ? ['store_ops', 'mobile_accessories'] : ['store_ops']); }
+  function scDl() { return hScs(['store_ops', 'sanad_delivery']); }
+  function iSt(s) { return inc().status == s; }
+  function eSt(s) { return ex().status == s; }
+  function iStI(xs) { return inc().status in xs; }
+  function eStI(xs) { return ex().status in xs; }
+  function stP() { return inc().status == 'pending'; }
+  function stC() { return inc().status == 'cancelled'; }
+  function uNow() { return inc().updatedAt == now(); }
+  function cNow() { return inc().createdAt == now(); }
+  function hA2(a, b) { return hScs([a, b]); }
+  function ownOf(userId) {
+   return ver() && uid() == userId;
+  }
+  function isApprovedActiveMerchant() {
+   let m = docGet('merchants', myEmId());
+   return hasEm() && docEx('merchants', myEmId()) && m.status == 'approved' && !m.catalogSubmitted;
+  }
+  function isApprovedMerchantOwner(merchantId) {
+   return hasEm() && merchantId == myEmId() && docEx('merchants', merchantId) && docGet('merchants', merchantId).status == 'approved';
+  }
+  function isActiveCourier() {
+   return hasEm() && docEx('couriers', myEmId()) && docGet('couriers', myEmId()).active;
+  }
+  function isActiveHrForCompany(companyName) {
+   let h = docGet('hrRepresentatives', myEmId());
+   return hasEm() && s2(companyName, 200) && docEx('hrRepresentatives', myEmId())
+    && h.active && h.companyName == companyName;
+  }
+  function isAptBkSt(s) {
+   return s in ['pending', 'contacting_owner', 'confirmed', 'completed', 'cancelled'];
+  }
+  function isWaterSt(s) {
+   return s in ['pending_supervisor', 'dispatched_to_drivers', 'driver_accepted', 'on_the_way', 'completed', 'cancelled'];
+  }
+  function isSvcPaySt(s) {
+   return s in ['pending_transfer', 'pending_review', 'pending_visa', 'paid', 'rejected'];
+  }
+  function isEsc(d) {
+   return 'escalationStatus' in d && d.escalationStatus == 'escalated' && 'escalatedToScope' in d && hSc(d.escalatedToScope);
+  }
+  function okThRd(id) {
+   return docEx('supportThreads', id) && (isMe(docGet('supportThreads', id).customerId) || isEsc(docGet('supportThreads', id)));
+  }
+  function okThCr(id, r) {
+   let th = getAfter(/databases/$(database)/documents/supportThreads/$(id)).data;
+   return (isEsc(th) && r == 'supervisor') || (isMe(th.customerId) && r == 'customer');
+  }
+  function isMyEmailId(id) {
+   return hasEm() && id == myEmId();
+  }
+  function isApprovedDoc(d) {
+   return d.status == 'approved' && d.active;
+  }
+  function isValidClinicDocForBooking(d, ownerUid) {
+   return isApprovedDoc(d) && d.submittedByUid == ownerUid;
+  }
+  function isClinicChatMember(d) {
+   return d.patientId == uid() || d.doctorOwnerUid == uid();
+  }
+  function isValidKycSubmission(d) {
+   return 'liveSelfieImageUrl' in d && okReqImg(d.liveSelfieImageUrl)
+    && 'idCardBackImageUrl' in d && okReqImg(d.idCardBackImageUrl)
+    && d.status == 'pending' && (d.rejectionReason + d.reviewedBy) == ''
+    && !d.get('escalatedToOwner', false) && d.get('escalatedBy', '') == ''
+    && getAfter(/databases/$(database)/documents/uniquePhones/$(d.phoneHash)).data.userId == uid()
+    && getAfter(/databases/$(database)/documents/uniqueNationalIds/$(d.nationalIdHash)).data.userId == uid()
+    && getAfter(/databases/$(database)/documents/uniqueIdCardHashes/$(d.idCardImageHash)).data.userId == uid();
+  }
+  function okPrt(col) {
+   return ver() && docEx(col, uid()) && isApprovedDoc(docGet(col, uid()));
+  }
+  function okCarDrv() {
+   return okPrt('carDrivers');
+  }
+  function isValidCraftsmanTrade(t) {
+   return t in [
+    'plumbing', 'electrical', 'ac_refrigeration', 'appliances', 'carpentry',
+    'painting_gypsum', 'alumetal_glass', 'ceramic_tiling', 'satellite_cctv', 'general_handyman'
+   ];
+  }
+  function isInsideMatrouhCoord(lat, lng) {
+   return isNum(lat, 28.8, 31.72) && isNum(lng, 24.7, 29.62);
+  }
+  function isInsideEgyptCoord(lat, lng) {
+   return isNum(lat, 22.0, 32.0) && isNum(lng, 24.5, 37.0);
+  }
+  function isMe(v) {
+   return v == uid();
+  }
+  function meC() {
+   return isMe(ex().customerId);
+  }
+  function meIncC() {
+   return isMe(inc().customerId);
+  }
+  function only(d, ks) {
+   return d.keys().hasOnly(ks);
+  }
+  function myEmId() {
+   return request.auth.token.email.lower().replace('[^a-z0-9]', '_');
+  }
+  function s0(v, hi) {
+   return v is string && v.size() <= hi;
+  }
+  function s2(v, hi) {
+   return v is string && v.size() >= 2 && v.size() <= hi;
+  }
+  function s120(v) {
+   return s2(v, 120);
+  }
+  function s140(v) {
+   return s2(v, 140);
+  }
+  function s80(v) {
+   return s2(v, 80);
+  }
+  function o400(v) {
+   return s0(v, 400);
+  }
+  function o500(v) {
+   return s0(v, 500);
+  }
+  function ph7(v) {
+   return isStr(v, 7, 25);
+  }
+  function ph8(v) {
+   return isStr(v, 8, 25);
+  }
+  function isStr(v, lo, hi) {
+   return v is string && v.size() >= lo && v.size() <= hi;
+  }
+  function isNum(v, lo, hi) {
+   return v is number && v >= lo && v <= hi;
+  }
+  function n0(v, hi) {
+   return v is number && v >= 0 && v <= hi;
+  }
+  function n50k(v) {
+   return n0(v, 50000);
+  }
+  function isInt(v, lo, hi) {
+   return v is int && v >= lo && v <= hi;
+  }
+  function i0(v, hi) {
+   return v is int && v >= 0 && v <= hi;
+  }
+  function i100k(v) {
+   return i0(v, 100000);
+  }
+  function ll(a, b) {
+   return isNum(a, -90, 90) && isNum(b, -180, 180);
+  }
+  function b2(a, b) {
+   return a is bool && b is bool;
+  }
+  function b3(a, b, c) {
+   return a is bool && b is bool && c is bool;
+  }
+  function emp2() {
+   return (inc().supervisorNote + inc().handledByName) == '';
+  }
+  function emp3() {
+   return (inc().supervisorNote + inc().rejectionReason + inc().handledByName) == '';
+  }
+  function chgSt() {
+   return chg(['status', 'updatedAt']);
+  }
+  function chgS2() {
+   return chg(['status', 'supervisorNote', 'handledByName', 'updatedAt']);
+  }
+  function chgS3() {
+   return chg(['status', 'supervisorNote', 'rejectionReason', 'handledByName', 'updatedAt']);
+  }
+  function isPayMethod(m) {
+   return m in ['cod', 'instapay_wallet', 'visa', 'salary', 'installment3'];
+  }
+  function oPay(d) {
+   return isPayMethod(d.get('paymentMethod', 'cod'));
+  }
+  function isTransferChannel(c) {
+   return c in ['instapay', 'vodafone_cash', 'orange_cash', 'etisalat_cash', 'we_pay'];
+  }
+  function isOwnStorageImg(v) {
+   return v is string && v.size() >= 60 && v.size() <= 800
+    && v.matches('^https://firebasestorage\\.googleapis\\.com/v0/b/fresh-memory-6klwk\\.firebasestorage\\.app/o/.*');
+  }
+  function isValidReceiptImg(v) {
+   return (v is string && v.size() >= 32 && v.size() <= 125000 && v.matches('^data:image/.*')) || isOwnStorageImg(v);
+  }
+  function payF(d) {
+   return isPayMethod(d.paymentMethod) && s0(d.companyName, 120);
+  }
+  function cRat(d) {
+   return i0(d.customerRating, 5) && s0(d.customerRatingNote, 300);
+  }
+  function isDateStr(d) {
+   return d is string && d.size() == 10;
+  }
+  function isStatus3(s) {
+   return s in ['pending', 'approved', 'rejected'];
+  }
+  function isSlot(s) {
+   return s in ['morning', 'afternoon', 'evening', 'night'];
+  }
+  function isValidFee10(base, fee, total) {
+   return (
+    (base == 0 && fee == 0)
+    || (base > 0 && fee >= (base * 10) / 100 - 1 && fee <= (base * 10) / 100 + 1)
+   )
+   && total is number
+   && total >= base + fee - 0.02
+   && total <= base + fee + 0.02;
+  }
+  function isValidOrderUser(userData, paymentMethod, companyName, sup) {
+   return userData.get('accountStatus', 'active') == 'active'
+    && (paymentMethod in ['cod', 'instapay_wallet', 'visa'] || userData.companyName.trim() == companyName.trim() || sup);
+  }
+  function isValidReturnOrderData(orderData, refundAmount) {
+   return isMe(orderData.customerId) && orderData.status != 'cancelled' && refundAmount <= orderData.finalTotal;
+  }
+  function isValidUserProfile(d) {
+   return only(d, [
+    'uid', 'fullName', 'companyName', 'detailedAddress', 'phone', 'email',
+    'customCreditLimitEgp', 'accountStatus', 'suspensionReason',
+    'suspendedByUid', 'suspendedByName', 'suspendedByRole', 'suspendedAt',
+    'suspensionReviewedByUid', 'suspensionReviewedAt', 'createdAt', 'updatedAt'
+    ])
+    && s120(d.fullName) && d.companyName is string && s0(d.detailedAddress, 400)
+    && ph8(d.phone) && s0(d.email, 160);
+  }
+  function isValidUserDevice(d) {
+   return only(d, [
+    'deviceId', 'userId', 'deviceName', 'deviceType', 'osName', 'browserName',
+    'locationLabel', 'timezone', 'loginMethod', 'trusted', 'revoked',
+    'revokedAt', 'revokedByDeviceId', 'lastActiveAt', 'createdAt', 'updatedAt'
+    ])
+    && d.deviceName is string && d.deviceType in ['mobile', 'tablet', 'desktop']
+    && d.osName is string && d.browserName is string && d.locationLabel is string && d.timezone is string
+    && d.loginMethod in ['google', 'password', 'phone', 'biometric', 'session']
+    && b2(d.trusted, d.revoked);
+  }
+  function isValidUserActivityLog(d) {
+   return only(d, [
+    'userId', 'category', 'actionType', 'title', 'details', 'status',
+    'deviceId', 'deviceName', 'locationLabel', 'amountEgp', 'paymentMethod',
+    'orderNumber', 'isUnrecognizedAlert', 'alertAcknowledged', 'emailAlertStatus',
+    'createdAt', 'updatedAt'
+    ])
+    && d.category in ['login', 'payment', 'permission', 'security']
+    && d.actionType is string && d.title is string && o500(d.details)
+    && d.status in ['success', 'warning', 'failed']
+    && b2(d.isUnrecognizedAlert, d.alertAcknowledged);
+  }
+  function prvAdm(d) {
+   return isStatus4(d.status) && d.rejectionReason is string
+    && d.approvedByUid is string && d.approvedByName is string
+    && i0(d.ratingSum, 1000000) && i0(d.ratingCount, 200000);
+  }
+  function fee10Up(net, d) {
+   return n0(net, 200000) && d.appFeePercent == 10
+    && n0(d.appFeeAmountEgp, 25000) && isValidFee10(net, d.appFeeAmountEgp, d.customerTotalEgp);
+  }
+  function fee10Z(net, d) {
+   return net == 0 && d.appFeePercent == 10 && d.appFeeAmountEgp == 0 && d.customerTotalEgp == 0;
+  }
+  function isValidCarDriver(d) {
+   return only(d, [
+    'ownerUid', 'email', 'driverName', 'driverPhone',
+    'carBrandModel', 'carYear', 'carColor', 'plateNumber',
+    'licenseNumber', 'areaLabel', 'notes',
+    'status', 'active', 'isOnline', 'lat', 'lng',
+    'rejectionReason', 'approvedByUid', 'approvedByName',
+    'ratingSum', 'ratingCount', 'tripsCount',
+    'lastLocationAt', 'createdAt', 'updatedAt'
+    ])
+    && d.email is string && d.driverName is string && ph7(d.driverPhone)
+    && d.carBrandModel is string && d.carYear is string && d.carColor is string && d.plateNumber is string
+    && d.licenseNumber is string && d.areaLabel is string && o400(d.notes)
+    && b2(d.active, d.isOnline) && ll(d.lat, d.lng) && (!d.isOnline || isInsideMatrouhCoord(d.lat, d.lng))
+    && i0(d.tripsCount, 200000) && prvAdm(d);
+  }
+  function isValidCarMapPin(d) {
+   return only(d, [
+    'driverUid', 'driverName', 'carBrandModel', 'carYear', 'carColor',
+    'plateNumber', 'areaLabel', 'isOnline', 'lat', 'lng',
+    'ratingAvg', 'ratingCount', 'tripsCount', 'updatedAt'
+    ])
+    && d.driverName is string && d.carBrandModel is string && d.carYear is string
+    && d.carColor is string && d.plateNumber is string && d.areaLabel is string
+    && d.isOnline is bool && ll(d.lat, d.lng) && (!d.isOnline || isInsideMatrouhCoord(d.lat, d.lng))
+    && n0(d.ratingAvg, 5) && i0(d.ratingCount, 200000) && i0(d.tripsCount, 200000);
+  }
+  function isValidCarRideUpdate(d) {
+   return d.status in ['searching', 'accepted', 'driver_arrived', 'in_progress', 'completed', 'cancelled']
+    && ll(d.driverLat, d.driverLng)
+    && d.cancelledByRole in ['', 'customer', 'driver', 'supervisor']
+    && i0(d.customerRating, 5);
+  }
+  function isValidCarRide(d) {
+   return only(d, [
+    'rideNumber', 'customerId', 'customerName', 'customerPhone', 'paymentMethod',
+    'pickupLat', 'pickupLng', 'pickupLabel', 'dropoffLat', 'dropoffLng', 'dropoffLabel',
+    'distanceKm', 'durationMin', 'baseFareEgp', 'extraKm', 'extraFareEgp', 'totalFareEgp',
+    'notes', 'preferredDriverId', 'status', 'driverId', 'driverName', 'driverPhone',
+    'carBrandModel', 'carColor', 'plateNumber', 'driverLat', 'driverLng',
+    'cancellationReason', 'cancelledByRole', 'customerRating', 'customerRatingNote',
+    'acceptedAt', 'arrivedAt', 'startedAt', 'completedAt', 'createdAt', 'updatedAt'
+    ])
+    && d.rideNumber is string && isMe(d.customerId) && d.customerName is string && ph7(d.customerPhone) && oPay(d)
+    && isInsideMatrouhCoord(d.pickupLat, d.pickupLng) && d.pickupLabel is string
+    && isInsideMatrouhCoord(d.dropoffLat, d.dropoffLng) && d.dropoffLabel is string
+    && isNum(d.distanceKm, 0.05, 600) && isInt(d.durationMin, 1, 600)
+    && d.baseFareEgp == 60 && i0(d.extraKm, 600)
+    && d.extraFareEgp == d.extraKm * 15 && d.totalFareEgp == d.baseFareEgp + d.extraFareEgp
+    && o400(d.notes) && d.status == 'searching'
+    && (d.driverId + d.driverName + d.driverPhone + d.carBrandModel + d.carColor + d.plateNumber + d.cancellationReason + d.cancelledByRole + d.customerRatingNote) == ''
+    && d.driverLat == 0 && d.driverLng == 0 && d.customerRating == 0
+    && !d.keys().hasAny(['acceptedAt', 'arrivedAt', 'startedAt', 'completedAt'])
+    && frTs();
+  }
+  function isValidCarIntercityUpdate(d) {
+   return d.status in ['pending_quote', 'quoted', 'confirmed', 'completed', 'cancelled']
+    && (!('liveTripStage' in d) || d.liveTripStage in ['scheduled', 'on_the_way', 'driver_arrived', 'in_progress', 'arrived'])
+    && fee10Up(d.driverNetPriceEgp, d)
+    && b2(d.supervisorSeen, d.customerNotified)
+    && d.cancelledByRole in ['', 'customer', 'supervisor'] && d.cancelledFreeWithin24hPolicy is bool;
+  }
+  function isValidCarIntercityRequest(d) {
+   return only(d, [
+    'requestNumber', 'serviceKind', 'vehicleCategory',
+    'customerId', 'customerName', 'customerPhone', 'paymentMethod',
+    'pickupLocation', 'destinationGovernorate', 'destinationDetails',
+    'tripType', 'travelDate', 'travelTime', 'returnTime', 'travelTimestampMs',
+    'passengersCount', 'notes', 'status',
+    'driverNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+    'assignedDriverId', 'assignedDriverName', 'assignedDriverPhone', 'assignedCarInfo',
+    'quotedByUid', 'quotedByName', 'supervisorNote', 'supervisorSeen', 'customerNotified',
+    'cancellationReason', 'cancelledByRole', 'cancelledFreeWithin24hPolicy',
+    'createdAt', 'updatedAt'
+    ])
+    && d.requestNumber is string && isMe(d.customerId) && d.customerName is string && ph7(d.customerPhone) && oPay(d)
+    && d.get('serviceKind', 'intercity') in ['intercity', 'beaches']
+    && d.get('vehicleCategory', 'sedan') in ['sedan', 'suzuki', 'microbus']
+    && oS0(d, 'returnTime', 10)
+    && d.pickupLocation is string && d.destinationGovernorate is string && d.destinationDetails is string
+    && d.tripType in ['one_way', 'round_trip'] && isDateStr(d.travelDate) && d.travelTime is string
+    && isInt(d.travelTimestampMs, 1700000000000, 4102444800000) && isInt(d.passengersCount, 1, 14) && o500(d.notes)
+    && d.status == 'pending_quote' && fee10Z(d.driverNetPriceEgp, d)
+    && (d.assignedDriverId + d.assignedDriverName + d.assignedDriverPhone + d.assignedCarInfo + d.quotedByUid + d.quotedByName + d.supervisorNote + d.cancellationReason + d.cancelledByRole) == ''
+    && !d.supervisorSeen && d.customerNotified && !d.cancelledFreeWithin24hPolicy
+    && frTs();
+  }
+  function isValidRoadsideProvider(d) {
+   return only(d, [
+    'ownerUid', 'email', 'providerName', 'providerPhone',
+    'unitType', 'vehicleModel', 'plateNumber', 'coverageArea', 'notes',
+    'status', 'active', 'isOnline', 'lat', 'lng',
+    'rejectionReason', 'approvedByUid', 'approvedByName',
+    'ratingSum', 'ratingCount', 'rescuesCount', 'lastLocationAt', 'createdAt', 'updatedAt'
+    ])
+    && d.email is string && d.providerName is string && ph7(d.providerPhone)
+    && d.unitType in ['winch_truck', 'tire_service', 'battery_electrical', 'mobile_mechanic', 'all_in_one']
+    && d.vehicleModel is string && d.plateNumber is string && d.coverageArea is string && o400(d.notes)
+    && b2(d.active, d.isOnline) && isInsideEgyptCoord(d.lat, d.lng) && i100k(d.rescuesCount) && prvAdm(d);
+  }
+  function isValidRoadsideMapPin(d) {
+   return only(d, [
+    'providerUid', 'providerName', 'unitType', 'vehicleModel', 'plateNumber',
+    'coverageArea', 'isOnline', 'lat', 'lng', 'ratingAvg', 'ratingCount', 'rescuesCount', 'updatedAt'
+    ])
+    && d.providerName is string && d.unitType in ['winch_truck', 'tire_service', 'battery_electrical', 'mobile_mechanic', 'all_in_one']
+    && d.vehicleModel is string && d.plateNumber is string && d.coverageArea is string
+    && d.isOnline is bool && isInsideEgyptCoord(d.lat, d.lng) && n0(d.ratingAvg, 5) && i100k(d.ratingCount) && i100k(d.rescuesCount);
+  }
+  function okIssImg(d) {
+   return !('issuePhotoUrls' in d)
+    || (d.issuePhotoUrls is list && d.issuePhotoUrls.size() <= 2
+    && (d.issuePhotoUrls.size() == 0
+     || (d.issuePhotoUrls[0] is string && d.issuePhotoUrls[0].size() <= 90000 && d.issuePhotoUrls[0][0:11] == 'data:image/')
+     || isOwnStorageImg(d.issuePhotoUrls[0])));
+  }
+  function isValidRoadsideUpdate(d) {
+   return d.status in ['pending_dispatch', 'quoted', 'dispatched', 'arrived', 'working', 'completed', 'cancelled']
+    && fee10Up(d.providerNetPriceEgp, d) && ll(d.providerLat, d.providerLng)
+    && b3(d.supervisorSeen, d.providerSeen, d.customerNotified)
+    && d.cancelledByRole in ['', 'customer', 'provider', 'supervisor'] && i0(d.customerRating, 5);
+  }
+  function isValidRoadsideRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone', 'paymentMethod',
+    'serviceType', 'corridorLabel', 'locationLat', 'locationLng', 'locationLabel',
+    'towDestination', 'vehicleInfo', 'problemNotes', 'issuePhotoUrls', 'status',
+    'providerNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+    'assignedProviderId', 'assignedProviderName', 'assignedProviderPhone', 'assignedUnitInfo',
+    'providerLat', 'providerLng', 'dispatchedByUid', 'dispatchedByName', 'supervisorNote',
+    'supervisorSeen', 'providerSeen', 'customerNotified', 'cancellationReason', 'cancelledByRole',
+    'customerRating', 'customerRatingNote', 'quotedAt', 'dispatchedAt', 'arrivedAt', 'workingAt', 'completedAt', 'cancelledAt',
+    'createdAt', 'updatedAt'
+    ])
+    && d.requestNumber is string && isMe(d.customerId) && d.customerName is string && ph7(d.customerPhone) && oPay(d)
+    && d.serviceType in ['winch_tow', 'tire_change', 'battery_jump', 'fuel_delivery', 'quick_mechanic', 'lockout']
+    && isInsideEgyptCoord(d.locationLat, d.locationLng) && d.locationLabel is string && d.vehicleInfo is string
+    && o500(d.problemNotes) && okIssImg(d)
+    && d.status == 'pending_dispatch' && fee10Z(d.providerNetPriceEgp, d)
+    && (d.assignedProviderId + d.assignedProviderName + d.assignedProviderPhone + d.assignedUnitInfo + d.dispatchedByUid + d.dispatchedByName + d.supervisorNote + d.cancellationReason + d.cancelledByRole + d.customerRatingNote) == ''
+    && d.providerLat == 0 && d.providerLng == 0 && !d.supervisorSeen && !d.providerSeen && d.customerNotified && d.customerRating == 0
+    && !d.keys().hasAny(['quotedAt', 'dispatchedAt', 'arrivedAt', 'workingAt', 'completedAt', 'cancelledAt'])
+    && frTs();
+  }
+  function isValidCraftsmanProvider(d) {
+   return only(d, [
+    'ownerUid', 'email', 'craftsmanName', 'craftsmanPhone',
+    'primaryTrade', 'skillsSummary', 'coverageArea', 'yearsExperience', 'notes',
+    'status', 'active', 'isAvailable', 'rejectionReason',
+    'approvedByUid', 'approvedByName', 'ratingSum', 'ratingCount', 'jobsCount', 'createdAt', 'updatedAt'
+    ])
+    && d.email is string && d.craftsmanName is string && ph7(d.craftsmanPhone)
+    && isValidCraftsmanTrade(d.primaryTrade) && d.skillsSummary is string && d.coverageArea is string
+    && i0(d.yearsExperience, 60) && o400(d.notes) && b2(d.active, d.isAvailable) && i100k(d.jobsCount) && prvAdm(d);
+  }
+  function isValidCraftsmanDirectoryCard(d) {
+   return only(d, [
+    'craftsmanUid', 'craftsmanName', 'primaryTrade', 'skillsSummary',
+    'coverageArea', 'yearsExperience', 'isAvailable', 'active',
+    'ratingAvg', 'ratingCount', 'jobsCount', 'updatedAt'
+    ])
+    && d.craftsmanName is string && isValidCraftsmanTrade(d.primaryTrade) && d.skillsSummary is string
+    && d.coverageArea is string && i0(d.yearsExperience, 60) && b2(d.isAvailable, d.active)
+    && n0(d.ratingAvg, 5) && i100k(d.ratingCount) && i100k(d.jobsCount);
+  }
+  function isValidCraftsmanUpdate(d) {
+   return d.status in ['pending_review', 'quoted', 'assigned', 'on_the_way', 'working', 'completed', 'cancelled']
+    && fee10Up(d.craftsmanNetPriceEgp, d)
+    && b3(d.supervisorSeen, d.craftsmanSeen, d.customerNotified)
+    && d.cancelledByRole in ['', 'customer', 'craftsman', 'supervisor'] && i0(d.customerRating, 5);
+  }
+  function isValidCraftsmanRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone', 'paymentMethod',
+    'trade', 'areaLabel', 'detailedAddress', 'urgency',
+    'preferredDate', 'preferredTimeSlot', 'problemDescription', 'issuePhotoUrls',
+    'preferredCraftsmanId', 'preferredCraftsmanName', 'status',
+    'craftsmanNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+    'assignedCraftsmanId', 'assignedCraftsmanName', 'assignedCraftsmanPhone', 'assignedCraftsmanTradeLabel',
+    'handledByUid', 'handledByName', 'supervisorNote', 'supervisorSeen', 'craftsmanSeen', 'customerNotified',
+    'cancellationReason', 'cancelledByRole', 'customerRating', 'customerRatingNote',
+    'quotedAt', 'assignedAt', 'onTheWayAt', 'workingAt', 'completedAt', 'cancelledAt', 'createdAt', 'updatedAt'
+    ])
+    && d.requestNumber is string && isMe(d.customerId) && d.customerName is string && ph7(d.customerPhone) && oPay(d)
+    && isValidCraftsmanTrade(d.trade) && d.areaLabel is string && d.detailedAddress is string
+    && d.urgency in ['urgent', 'scheduled'] && isDateStr(d.preferredDate) && d.preferredTimeSlot is string
+    && s0(d.problemDescription, 600) && okIssImg(d)
+    && d.status == 'pending_review' && fee10Z(d.craftsmanNetPriceEgp, d)
+    && (d.assignedCraftsmanId + d.assignedCraftsmanName + d.assignedCraftsmanPhone + d.assignedCraftsmanTradeLabel + d.handledByUid + d.handledByName + d.supervisorNote + d.cancellationReason + d.cancelledByRole + d.customerRatingNote) == ''
+    && !d.supervisorSeen && !d.craftsmanSeen && d.customerNotified && d.customerRating == 0
+    && !d.keys().hasAny(['quotedAt', 'assignedAt', 'onTheWayAt', 'workingAt', 'completedAt', 'cancelledAt'])
+    && frTs();
+  }
+  function onlySup(d) {
+   return only(d, [
+    'email', 'name', 'role', 'scopes', 'active', 'suspensionReason',
+    'suspendedBy', 'suspendedAt', 'shiftType', 'shiftHours', 'shiftDays',
+    'jobTitle', 'phone', 'addedBy', 'createdAt', 'updatedAt'
+   ]);
+  }
+  function isValidSupervisor(d) {
+   return onlySup(d)
+    && isStr(d.email, 5, 160) && s120(d.name)
+    && (!('role' in d) || d.role in allRoles())
+    && (staffRole(d) != 'scoped' || ('scopes' in d && d.scopes is list && d.scopes.size() >= 1 && d.scopes.size() <= 20))
+    && (staffRole(d) == 'scoped' || !('scopes' in d) || (d.scopes is list && d.scopes.size() == 0))
+    && oBool(d, 'active')
+    && (!('shiftType' in d) || d.shiftType in ['morning', 'evening', 'night', 'flexible']);
+  }
+  function isValidStaffLeaveRequest(d) {
+   return only(d, [
+    'staffDocId', 'staffUid', 'staffName', 'staffEmail', 'staffRole',
+    'approverTarget', 'leaveType', 'startDate', 'dayName', 'durationDays',
+    'reason', 'attachmentUrl', 'status', 'decisionNote',
+    'reviewedByUid', 'reviewedByName', 'reviewedAt', 'createdAt', 'updatedAt'
+    ])
+    && d.staffName is string && d.staffEmail is string
+    && d.staffRole in allRoles()
+    && d.approverTarget in ['internal_hr', 'owner']
+    && d.leaveType in ['annual', 'sick', 'emergency', 'unpaid']
+    && isDateStr(d.startDate) && isInt(d.durationDays, 1, 60)
+    && s0(d.reason, 600) && oS0(d, 'attachmentUrl', 150000);
+  }
+  function isValidStaffHrAction(d) {
+   return only(d, [
+    'staffDocId', 'staffName', 'staffEmail', 'staffRole', 'actionType',
+    'title', 'details', 'periodLabel', 'amountEgp', 'ratingScore',
+    'newTitle', 'createdByUid', 'createdByName', 'createdByRole', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.staffDocId) && d.staffName is string && d.staffEmail is string
+    && d.staffRole in allRoles()
+    && d.actionType in ['incentive', 'evaluation', 'promotion', 'warning', 'note']
+    && s140(d.title) && s0(d.details, 800) && oNum(d, 'amountEgp', 0, 100000) && oInt(d, 'ratingScore', 1, 5)
+    && d.createdByRole in ['owner', 'ceo', 'internal_hr'];
+  }
+  function isValidFinancialEntry(d) {
+   return only(d, [
+    'entryType', 'category', 'title', 'amountEgp', 'entryDate', 'notes',
+    'recordedByUid', 'recordedByName', 'recordedByRole', 'createdAt', 'updatedAt'
+    ])
+    && d.entryType in ['revenue', 'expense']
+    && d.category in ['salaries', 'rent_utilities', 'marketing', 'logistics', 'tech_infra', 'incentives', 'other_expense', 'commission_income', 'partner_fee', 'other_revenue']
+    && s2(d.title, 160) && isNum(d.amountEgp, 0.01, 50000000) && isDateStr(d.entryDate) && s0(d.notes, 600)
+    && d.recordedByRole in ['owner', 'cfo'];
+  }
+  function isValidCourier(d) {
+   return only(d, [
+    'email', 'name', 'phone', 'zone', 'vehicleType', 'notes', 'status',
+    'active', 'addedBy', 'submittedByUid',
+    'lastLat', 'lastLng', 'lastLocationAt', 'isOnline',
+    'createdAt', 'updatedAt'
+    ])
+    && isStr(d.email, 5, 160) && s120(d.name) && ph8(d.phone)
+    && (!('vehicleType' in d) || d.vehicleType in ['motorcycle', 'car', 'bicycle', 'van', 'other'])
+    && (!('status' in d) || isStatus3(d.status)) && d.active is bool
+    && oNum(d, 'lastLat', -90, 90) && oNum(d, 'lastLng', -180, 180) && oBool(d, 'isOnline');
+  }
+  function isValidCourierLeaveRequest(d) {
+   return only(d, [
+    'courierId', 'courierUid', 'courierName', 'courierEmail', 'courierPhone',
+    'leaveType', 'startDate', 'durationDays', 'reason', 'status',
+    'decisionNote', 'reviewedByUid', 'reviewedByName', 'reviewedAt',
+    'createdAt', 'updatedAt'
+    ])
+    && vid(d.courierId) && s120(d.courierName) && isStr(d.courierEmail, 5, 160) && ph8(d.courierPhone)
+    && d.leaveType in ['annual', 'sick', 'emergency', 'unpaid']
+    && isDateStr(d.startDate) && isInt(d.durationDays, 1, 60)
+    && s0(d.reason, 600) && d.status in ['pending', 'approved', 'rejected']
+    && oS0(d, 'decisionNote', 400);
+  }
+  function isValidCourierHrAdjustment(d) {
+   return only(d, [
+    'courierId', 'courierName', 'courierEmail', 'courierPhone',
+    'type', 'amountEgp', 'reason', 'periodLabel', 'status',
+    'submittedByUid', 'submittedByName',
+    'hrDecisionNote', 'hrReviewedByUid', 'hrReviewedByName', 'hrReviewedAt',
+    'createdAt', 'updatedAt'
+    ])
+    && vid(d.courierId) && s120(d.courierName) && isStr(d.courierEmail, 5, 160) && ph8(d.courierPhone)
+    && d.type in ['incentive', 'deduction'] && isNum(d.amountEgp, 1, 50000)
+    && s2(d.reason, 600) && oS0(d, 'periodLabel', 80)
+    && d.status in ['pending_hr', 'approved', 'rejected'] && oS0(d, 'hrDecisionNote', 400);
+  }
+  function isValidHrRepresentative(d) {
+   return only(d, ['email', 'name', 'phone', 'companyName', 'companyId', 'active', 'addedBy', 'createdAt', 'updatedAt'])
+    && isStr(d.email, 5, 160) && s120(d.name) && s140(d.companyName) && vid(d.companyId) && d.active is bool;
+  }
+  function isValidCategory(cat) {
+   return vid(cat) && cat.size() >= 2 && cat.size() <= 64;
+  }
+  function isValidStoreCategory(d) {
+   return only(d, ['nameAr', 'shortDesc', 'imageUrl', 'sortOrder', 'isWeightBased', 'active', 'createdAt', 'updatedAt'])
+    && s80(d.nameAr) && d.shortDesc is string && isStr(d.imageUrl, 5, 100000) && i0(d.sortOrder, 10000) && b2(d.isWeightBased, d.active);
+  }
+  function onlyProd(d) {
+   return only(d, [
+    'name', 'description', 'category', 'basePrice', 'compareAtBasePrice',
+    'stock', 'unitLabel', 'imageUrl', 'isBestSeller', 'isOnOffer', 'offerEndsAt',
+    'active', 'soldCount', 'merchantId', 'merchantShopName', 'menuCategory',
+    'mealSizes', 'mealAddons', 'merchantOriginalPrice', 'appProfitPercent', 'appProfitAmount',
+    'supervisorPriceConfirmed', 'supervisorConfirmedBy', 'supervisorConfirmedAt', 'createdAt', 'updatedAt'
+   ]);
+  }
+  function isValidProduct(d) {
+   return onlyProd(d)
+    && s140(d.name) && s0(d.description, 600) && isValidCategory(d.category)
+    && n0(d.basePrice, 500000) && oNum(d, 'compareAtBasePrice', 0, 500000)
+    && i100k(d.stock) && d.unitLabel is string && isStr(d.imageUrl, 5, 100000)
+    && b3(d.isBestSeller, d.isOnOffer, d.active) && i0(d.soldCount, 10000000)
+    && (!('mealSizes' in d) || (d.mealSizes is list && d.mealSizes.size() <= 6))
+    && (!('mealAddons' in d) || (d.mealAddons is list && d.mealAddons.size() <= 15))
+    && oNum(d, 'merchantOriginalPrice', 0.01, 500000) && oNum(d, 'appProfitPercent', 0, 50) && oNum(d, 'appProfitAmount', 0, 250000);
+  }
+  function isValidProductCost(data, productId) {
+   return only(data, ['productId', 'costPrice', 'updatedAt'])
+    && data.productId == productId && n0(data.costPrice, 500000);
+  }
+  function isValidOrderStatus(status) {
+   return status in ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'];
+  }
+  function isValidPaidInstallments(listVal) {
+   return listVal is list && listVal.size() <= 3 && listVal.hasOnly([1, 2, 3]);
+  }
+  function isValidOrderCore(d) {
+   return only(d, [
+    'orderNumber', 'customerId', 'customerName', 'companyName',
+    'detailedAddress', 'phone', 'email', 'paymentMethod', 'status',
+    'items', 'totalUnits', 'baseTotal', 'shippingTotal', 'codShippingFee', 'merchantAppProfitTotal', 'finalTotal',
+    'monthlyInstallment', 'notes', 'promoCode', 'promoDiscount',
+    'loyaltyPointsUsed', 'loyaltyDiscount',
+    'onlinePaymentStatus', 'paymobIntentionId', 'paymobTransactionId', 'cardBrand', 'cardLast4', 'paidAt',
+    'transferChannel', 'transferReference', 'transferSenderInfo', 'transferReceiptDataUrl',
+    'transferVerificationStatus', 'transferReviewedBy', 'transferReviewedAt', 'transferReviewNote',
+    'createdAt', 'updatedAt'
+    ])
+    && d.orderNumber is string && d.customerName is string && d.companyName is string
+    && d.detailedAddress is string && ph8(d.phone) && d.email is string
+    && isPayMethod(d.paymentMethod)
+    && d.items is list && d.items.size() >= 1 && d.items.size() <= 30 && d.items[0] is map
+    && isInt(d.totalUnits, 1, 500) && isNum(d.baseTotal, 0.01, 5000000)
+    && n0(d.shippingTotal, 500000) && isNum(d.finalTotal, 0.01, 6000000) && n0(d.monthlyInstallment, 6000000)
+    && o500(d.notes);
+  }
+  function isValidOrderUpdate(d) {
+   return isValidOrderStatus(d.status)
+    && (!('pickupMerchants' in d) || (d.pickupMerchants is list && d.pickupMerchants.size() <= 15))
+    && (!('paidInstallments' in d) || isValidPaidInstallments(d.paidInstallments));
+  }
+  function isValidReferralCode(d) {
+   return only(d, ['code', 'ownerUid', 'ownerName', 'companyName', 'createdAt'])
+    && d.code is string && d.code.matches('^SND[A-Z0-9]{6}$') && d.ownerName is string && d.companyName is string;
+  }
+  function isValidReferralClaim(d) {
+   return only(d, ['claimantUid', 'claimantName', 'referrerUid', 'referralCode', 'referrerBonusPoints', 'claimantBonusPoints', 'createdAt'])
+    && d.claimantName is string && vid(d.referrerUid) && d.referralCode is string && d.referralCode.matches('^SND[A-Z0-9]{6}$')
+    && d.referrerBonusPoints == 200 && d.claimantBonusPoints == 150;
+  }
+  function isValidMerchantOrderUpdate(d) {
+   return isValidOrderStatus(d.orderStatus) && d.payoutStatus in ['unpaid', 'paid'] && d.merchantSeen is bool;
+  }
+  function isValidMerchantOrder(d) {
+   return only(d, [
+    'orderId', 'orderNumber', 'customerId', 'merchantId', 'merchantShopName',
+    'monthKey', 'items', 'totalUnits', 'merchantCostTotal',
+    'orderStatus', 'payoutStatus', 'merchantSeen', 'paidAt', 'paidBy', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.orderId) && d.orderNumber is string && isMe(d.customerId) && vid(d.merchantId)
+    && d.merchantShopName is string && d.monthKey is string && d.monthKey.size() == 7
+    && d.items is list && d.items.size() >= 1 && d.items.size() <= 30 && d.items[0] is map
+    && isInt(d.totalUnits, 1, 500) && isNum(d.merchantCostTotal, 0.01, 5000000)
+    && d.orderStatus == 'pending' && d.payoutStatus == 'unpaid' && !d.merchantSeen
+    && !('paidAt' in d) && !('paidBy' in d) && frTs();
+  }
+  function isValidSupportThread(d) {
+   return only(d, [
+    'customerId', 'customerName', 'companyName', 'email', 'phone',
+    'channel', 'status', 'lastMessage', 'unreadBySupervisor',
+    'escalatedToScope', 'escalationStatus', 'escalationNote',
+    'escalatedByUid', 'escalatedByName', 'escalatedAt',
+    'escalationResolutionNote', 'escalationResolvedByName', 'escalationResolvedAt', 'createdAt', 'updatedAt'
+    ])
+    && d.customerName is string && d.companyName is string && d.email is string && d.phone is string
+    && d.channel in ['chat', 'email'] && o500(d.lastMessage) && d.unreadBySupervisor is bool;
+  }
+  function isValidSupportMessage(d) {
+   return only(d, ['senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+    && isMe(d.senderId) && d.senderName is string
+    && d.senderRole in ['customer', 'customer_service', 'supervisor', 'owner']
+    && isStr(d.text, 1, 1500);
+  }
+  function isValidProductReview(d) {
+   return only(d, ['productId', 'authorId', 'authorName', 'rating', 'comment', 'active', 'createdAt', 'updatedAt'])
+    && vid(d.productId) && isMe(d.authorId) && d.authorName is string
+    && isInt(d.rating, 1, 5) && s2(d.comment, 600) && d.active is bool;
+  }
+  function isValidMerchantReview(d) {
+   return only(d, [
+    'merchantId', 'merchantName', 'merchantType', 'authorId', 'authorName',
+    'rating', 'serviceRating', 'packagingRating', 'speedRating',
+    'comment', 'tags', 'verifiedOrder', 'active', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.merchantId) && d.merchantName is string && d.merchantType in ['shop', 'restaurant', 'cafe']
+    && isMe(d.authorId) && d.authorName is string
+    && isInt(d.rating, 1, 5) && isInt(d.serviceRating, 1, 5) && isInt(d.packagingRating, 1, 5) && isInt(d.speedRating, 1, 5)
+    && s0(d.comment, 600) && d.tags is list && d.tags.size() <= 5 && b2(d.verifiedOrder, d.active);
+  }
+  function isValidGroupOrder(d) {
+   return only(d, [
+    'code', 'title', 'companyName', 'departmentName', 'hostUid', 'hostName',
+    'merchantId', 'merchantName', 'deliveryFeeEstimate', 'status', 'linkedOrderNumber', 'createdAt', 'updatedAt'
+    ])
+    && isStr(d.code, 6, 12) && d.title is string && d.companyName is string && d.hostName is string
+    && n0(d.deliveryFeeEstimate, 500);
+  }
+  function isValidGroupOrderItem(data, groupId) {
+   return only(data, [
+    'groupId', 'memberUid', 'memberName', 'productId', 'productName',
+    'unitPrice', 'quantity', 'unitLabel', 'imageUrl', 'merchantId', 'merchantName', 'note', 'createdAt', 'updatedAt'
+    ])
+    && data.groupId == groupId && data.memberName is string && vid(data.productId) && data.productName is string
+    && n0(data.unitPrice, 1000000) && isInt(data.quantity, 1, 50) && s0(data.imageUrl, 100000) && s0(data.note, 200);
+  }
+  function isValidReturnRequest(d) {
+   return only(d, [
+    'requestNumber', 'orderId', 'orderNumber', 'customerId', 'customerName',
+    'customerPhone', 'companyName', 'paymentMethod', 'requestType', 'reason',
+    'preferredResolution', 'itemNamesSummary', 'refundAmount', 'merchantId',
+    'merchantName', 'details', 'evidenceImageUrl', 'status', 'supervisorNotes', 'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && d.requestNumber is string && vid(d.orderId) && d.orderNumber is string && d.customerName is string && ph8(d.customerPhone)
+    && isPayMethod(d.paymentMethod) && d.requestType in ['return', 'exchange']
+    && d.reason in ['damaged', 'wrong_item', 'missing_item', 'size_mismatch', 'quality_issue', 'other']
+    && d.preferredResolution in ['salary_adjustment', 'cash_refund', 'replacement']
+    && n0(d.refundAmount, 1000000) && s0(d.details, 800) && s0(d.evidenceImageUrl, 100000);
+  }
+  function isValidPromotion(d) {
+   return only(d, ['title', 'message', 'discountLabel', 'category', 'productId', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+    && isStr(d.title, 3, 120) && isStr(d.message, 5, 300) && d.discountLabel is string
+    && (d.category == 'all' || isValidCategory(d.category)) && d.active is bool;
+  }
+  function isValidWishlistItem(d) {
+   return only(d, ['userId', 'productId', 'createdAt']) && isMe(d.userId) && vid(d.productId);
+  }
+  function isValidShoppingList(d) {
+   return only(d, ['userId', 'name', 'items', 'createdAt', 'updatedAt'])
+    && isMe(d.userId) && s80(d.name) && d.items is list && d.items.size() >= 1 && d.items.size() <= 30 && d.items[0] is map;
+  }
+  function isValidRestockReminder(d) {
+   return only(d, ['userId', 'productId', 'productName', 'category', 'intervalDays', 'nextRemindAtMs', 'lastNotifiedAtMs', 'enabled', 'createdAt', 'updatedAt'])
+    && isMe(d.userId) && vid(d.productId) && d.productName is string && isValidCategory(d.category)
+    && isInt(d.intervalDays, 1, 180) && d.enabled is bool;
+  }
+  function isValidPromoCode(d) {
+   return only(d, ['code', 'discountType', 'discountValue', 'companyRestriction', 'minOrderAmount', 'expiresAt', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+    && isStr(d.code, 3, 24) && d.discountType in ['percent', 'fixed'] && d.discountValue is number && d.discountValue > 0
+    && ((d.discountType == 'percent' && d.discountValue <= 50) || (d.discountType == 'fixed' && d.discountValue <= 5000))
+    && n0(d.minOrderAmount, 500000) && d.active is bool;
+  }
+  function isValidCompanyLimit(d) {
+   return only(d, ['companyName', 'monthlyLimitEgp', 'updatedBy', 'updatedAt'])
+    && s140(d.companyName) && isNum(d.monthlyLimitEgp, 500, 500000) && isMe(d.updatedBy);
+  }
+  function isValidMenuCategories(cats) {
+   return cats is list && cats.size() <= 15;
+  }
+  function onlyMerch(d) {
+   return only(d, [
+    'email', 'shopName', 'phone', 'ownerName', 'notes',
+    'merchantType', 'shopImageUrl', 'shopAddress', 'menuCategories',
+    'openingTime', 'closingTime', 'isTemporarilyClosed', 'deliveryTimeText',
+    'prepTimeMinutes', 'busyMode', 'busyExtraMinutes', 'minOrderAmount',
+    'status', 'catalogSubmitted', 'submittedByUid', 'approvedBy', 'createdAt', 'updatedAt'
+   ]);
+  }
+  function isValidMerchant(d) {
+   return onlyMerch(d)
+    && isStr(d.email, 5, 160) && s140(d.shopName) && ph8(d.phone) && s120(d.ownerName)
+    && (!('merchantType' in d) || d.merchantType in ['shop', 'restaurant', 'cafe'])
+    && oS0(d, 'shopImageUrl', 100000) && (!('menuCategories' in d) || isValidMenuCategories(d.menuCategories))
+    && isStatus3(d.status) && d.catalogSubmitted is bool;
+  }
+  function isValidRestaurantProfile(d) {
+   return only(d, [
+    'merchantId', 'name', 'businessType', 'imageUrl', 'description', 'address', 'menuCategories',
+    'openingTime', 'closingTime', 'isTemporarilyClosed', 'deliveryTimeText',
+    'prepTimeMinutes', 'busyMode', 'busyExtraMinutes', 'minOrderAmount', 'active', 'createdAt', 'updatedAt'
+    ])
+    && s140(d.name) && d.businessType in ['restaurant', 'cafe'] && s0(d.imageUrl, 100000)
+    && (!('menuCategories' in d) || isValidMenuCategories(d.menuCategories)) && d.active is bool;
+  }
+  function isValidPublicPartner(d) {
+   return only(d, ['merchantId', 'name', 'businessType', 'imageUrl', 'address', 'prepTimeMinutes', 'busyMode', 'busyExtraMinutes', 'active', 'createdAt', 'updatedAt'])
+    && s140(d.name) && d.businessType in ['shop', 'restaurant', 'cafe'] && s0(d.imageUrl, 100000) && d.active is bool;
+  }
+  function okOptImg(val) {
+   return val is string && (val == '' || (val.size() >= 30 && val.size() <= 100000 && val[0:11] == 'data:image/') || isOwnStorageImg(val));
+  }
+  function okReqImg(val) {
+   return (val is string && val.size() >= 30 && val.size() <= 100000 && val[0:11] == 'data:image/') || isOwnStorageImg(val);
+  }
+  function expectedGameyaFeePercent(monthNum) {
+   return monthNum <= 3 ? 8 : (monthNum <= 6 ? 5 : 3);
+  }
+  function isValidGameyaSubscription(d) {
+   let pct = expectedGameyaFeePercent(d.payoutMonthNumber);
+   let fee = (d.totalPayout * pct) / 100;
+   return only(d, [
+    'subscriptionNumber', 'userId', 'fullName', 'companyName', 'detailedAddress', 'phone', 'email',
+    'vodafoneCashNumber', 'vodafoneCashConfirmed', 'shareAmount', 'durationMonths', 'totalPayout',
+    'adminFeePercent', 'adminFeeAmount', 'netPayoutAmount', 'termsAccepted',
+    'payoutMonthNumber', 'payoutMonthLabel', 'preferredPayoutDay',
+    'notes', 'gameyaGroupName', 'linkedBySupervisor', 'status', 'createdAt', 'updatedAt'
+    ])
+    && d.subscriptionNumber is string && vid(d.userId) && d.fullName is string && d.companyName is string && ph8(d.phone)
+    && d.vodafoneCashNumber is string && d.vodafoneCashNumber.matches('^01[0125][0-9]{8}$')
+    && d.vodafoneCashConfirmed is bool && d.shareAmount in [1000, 2000] && d.durationMonths == 10
+    && d.totalPayout == d.shareAmount * 10 && isInt(d.payoutMonthNumber, 1, 10)
+    && (!('adminFeePercent' in d) || d.adminFeePercent == pct)
+    && (!('adminFeeAmount' in d) || d.adminFeeAmount == fee)
+    && (!('netPayoutAmount' in d) || d.netPayoutAmount == d.totalPayout - fee)
+    && isInt(d.preferredPayoutDay, 1, 28) && d.status in ['pending', 'approved', 'paid_out', 'cancelled'];
+  }
+  function isVerifiedEmployee() {
+   return ver() && docEx('employeeVerifications', uid()) && docGet('employeeVerifications', uid()).status == 'verified';
+  }
+  function isValidEmployeeVerification(d) {
+   return only(d, [
+    'userId', 'fullName', 'companyName', 'employeeCode', 'nationalId',
+    'nationalIdHash', 'phone', 'phoneHash', 'liveSelfieImageUrl',
+    'idCardImageUrl', 'idCardBackImageUrl', 'idCardImageHash',
+    'companyBadgeImageUrl', 'employmentProofImageUrl', 'status',
+    'rejectionReason', 'reviewedBy', 'escalatedToOwner', 'escalatedBy',
+    'approvedCreditLimitEgp', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.userId) && d.fullName is string && d.companyName is string && d.employeeCode is string
+    && d.nationalId is string && d.nationalId.matches('^[0-9]{14}$')
+    && d.nationalIdHash is string && d.nationalIdHash.matches('^nid_[a-f0-9]{16,64}$')
+    && ph8(d.phone)
+    && d.phoneHash is string && d.phoneHash.matches('^ph_[a-f0-9]{16,64}$')
+    && (!('liveSelfieImageUrl' in d) || okOptImg(d.liveSelfieImageUrl))
+    && okReqImg(d.idCardImageUrl)
+    && (!('idCardBackImageUrl' in d) || okOptImg(d.idCardBackImageUrl))
+    && d.idCardImageHash is string && d.idCardImageHash.matches('^idc_[a-f0-9]{16,64}$')
+    && okOptImg(d.companyBadgeImageUrl)
+    && (!('employmentProofImageUrl' in d) || okOptImg(d.employmentProofImageUrl))
+    && d.status in ['pending', 'verified', 'rejected', 'suspended']
+    && oNum(d, 'approvedCreditLimitEgp', 500, 500000);
+  }
+  function onlyDoc(d) {
+   return only(d, [
+    'doctorName', 'specialty', 'address', 'clinicPhone', 'bookingHours',
+    'notes', 'status', 'active', 'submittedByUid', 'rejectionReason', 'approvedByName',
+    'checkupFeeEgp', 'consultationFeeEgp', 'sanadDiscountPercent',
+    'workingDays', 'dailyBookingLimit', 'closedDates', 'vacationNote',
+    'communityPartnerBadge', 'createdAt', 'updatedAt'
+   ]);
+  }
+  function isValidClinicDoctor(d) {
+   return onlyDoc(d)
+    && d.doctorName is string && d.specialty is string && d.address is string
+    && ph7(d.clinicPhone) && d.bookingHours is string && isStatus3(d.status)
+    && d.active is bool && vid(d.submittedByUid)
+    && oNum(d, 'checkupFeeEgp', 0, 50000) && oNum(d, 'consultationFeeEgp', 0, 50000)
+    && oInt(d, 'sanadDiscountPercent', 0, 80) && oInt(d, 'dailyBookingLimit', 0, 200)
+    && (!('workingDays' in d) || (d.workingDays is list && d.workingDays.size() <= 7 && (d.workingDays.size() == 0 || d.workingDays.hasOnly(['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']))))
+    && (!('closedDates' in d) || (d.closedDates is list && d.closedDates.size() <= 30));
+  }
+  function isValidClinicBookingUpdate(d) {
+   return d.status in ['pending', 'confirmed', 'completed', 'cancelled']
+    && oInt(d, 'queueNumber', 0, 500)
+    && (!('attendanceStatus' in d) || d.attendanceStatus in ['unconfirmed', 'confirmed_coming'])
+    && (!('cancelledByRole' in d) || d.cancelledByRole in ['', 'patient', 'doctor', 'supervisor'])
+    && oS0(d, 'voiceNoteDataUrl', 320000) && oInt(d, 'voiceNoteDurationSec', 0, 60);
+  }
+  function isValidClinicBooking(d) {
+   return only(d, [
+    'bookingNumber', 'doctorId', 'doctorName', 'doctorSpecialty',
+    'clinicAddress', 'clinicPhone', 'doctorOwnerUid',
+    'patientId', 'patientName', 'patientPhone', 'paymentMethod', 'visitType', 'preferredDate', 'patientNotes',
+    'status', 'statusNote', 'confirmedVisitDate', 'confirmedVisitTime', 'confirmedAt',
+    'doctorSeen', 'patientConfirmationSeen', 'queueNumber', 'attendanceStatus',
+    'cancellationReason', 'cancelledByRole', 'postVisitSummary', 'prescriptionText',
+    'followUpDate', 'voiceNoteDataUrl', 'voiceNoteDurationSec', 'createdAt', 'updatedAt'
+    ])
+    && d.bookingNumber is string && vid(d.doctorId) && vid(d.doctorOwnerUid) && isMe(d.patientId) && oPay(d)
+    && d.patientName is string && ph7(d.patientPhone) && d.visitType in ['new_visit', 'consultation']
+    && d.preferredDate is string && oS0(d, 'voiceNoteDataUrl', 320000) && oInt(d, 'voiceNoteDurationSec', 0, 60)
+    && d.status == 'pending' && d.statusNote == '' && !('confirmedAt' in d)
+    && (!('doctorSeen' in d) || !d.doctorSeen) && (!('patientConfirmationSeen' in d) || !d.patientConfirmationSeen)
+    && (!('queueNumber' in d) || d.queueNumber == 0)
+    && (!('attendanceStatus' in d) || d.attendanceStatus == 'unconfirmed')
+    && frTs();
+  }
+  function isValidClinicChat(d) {
+   return only(d, [
+    'doctorId', 'doctorName', 'doctorSpecialty', 'doctorOwnerUid',
+    'patientId', 'patientName', 'patientPhone', 'lastMessageText', 'lastMessageType',
+    'lastSenderRole', 'unreadForDoctor', 'unreadForPatient', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.doctorId) && vid(d.doctorOwnerUid) && vid(d.patientId)
+    && d.lastMessageType in ['text', 'voice'] && d.lastSenderRole in ['patient', 'doctor']
+    && i0(d.unreadForDoctor, 1000) && i0(d.unreadForPatient, 1000);
+  }
+  function isValidClinicChatMessage(d) {
+   return only(d, [
+    'chatId', 'senderUid', 'senderName', 'senderRole',
+    'messageType', 'text', 'audioDataUrl', 'audioDurationSec', 'createdAt'
+    ])
+    && vid(d.chatId) && vid(d.senderUid) && d.senderName is string
+    && d.senderRole in ['patient', 'doctor'] && d.messageType in ['text', 'voice']
+    && s0(d.text, 800) && s0(d.audioDataUrl, 320000) && i0(d.audioDurationSec, 60)
+    && ((d.messageType == 'text' && d.text.size() >= 1) || (d.messageType == 'voice' && d.audioDataUrl.size() >= 20))
+    && d.createdAt is timestamp;
+  }
+  function isValidHeroSlide(d) {
+   return only(d, [
+    'shortLabel', 'title', 'kicker', 'ctaLabel', 'imageUrl',
+    'serviceAction', 'accentHex', 'sortOrder', 'active',
+    'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+    ])
+    && d.title is string && isStr(d.imageUrl, 5, 450000)
+    && d.serviceAction in [
+     'sanad_car', 'sanad_roadside', 'sanad_craftsman', 'sanad_delivery',
+     'sanad_clinic', 'sanad_occasions', 'sanad_moving', 'sanad_water',
+     'sanad_car_sales', 'sanad_lost_found', 'sanad_apartments',
+     'sanad_home_care', 'sanad_cleaning', 'sanad_laundry', 'salary_installment', 'store', 'sanad_cash', 'gameya', 'none'
+    ]
+    && d.accentHex is string && d.accentHex.matches('^#[0-9a-fA-F]{6}$')
+    && i0(d.sortOrder, 10000) && d.active is bool && vid(d.createdByUid);
+  }
+  function isValidOccasionUpdate(d) {
+   return n0(d.finalPriceEgp, 200000)
+    && d.status in ['pending_review', 'quoted', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled']
+    && cRat(d);
+  }
+  function isValidOccasionRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone', 'companyName',
+    'occasionType', 'packageId', 'packageTitle', 'shopId', 'shopName', 'eventDate', 'deliverySlot',
+    'recipientName', 'recipientPhone', 'deliveryAddress', 'isSurprise', 'giftCardMessage',
+    'sebouBabyGender', 'sebouBabyName', 'sebouBoxesCount', 'sebouExtras',
+    'paymentMethod', 'notes', 'estimatedPriceEgp', 'finalPriceEgp',
+    'supervisorNote', 'handledByName', 'status', 'customerRating', 'customerRatingNote',
+    'createdAt', 'updatedAt'
+    ])
+    && isMe(d.customerId) && d.customerName is string && ph8(d.customerPhone)
+    && d.occasionType in ['sebou', 'flowers', 'cakes', 'gifts', 'celebration']
+    && isDateStr(d.eventDate) && isSlot(d.deliverySlot) && ph8(d.recipientPhone)
+    && d.isSurprise is bool && d.sebouBabyGender in ['', 'boy', 'girl', 'neutral']
+    && i0(d.sebouBoxesCount, 500) && d.sebouExtras is list && d.sebouExtras.size() <= 10
+    && isPayMethod(d.paymentMethod) && n0(d.estimatedPriceEgp, 200000)
+    && d.status == 'pending_review' && d.finalPriceEgp == 0 && d.customerRating == 0
+    && (d.supervisorNote + d.handledByName + d.customerRatingNote) == '' && frTs();
+  }
+  function isValidOccasionShop(d) {
+   return only(d, [
+    'shopName', 'specialty', 'ownerUid', 'ownerName', 'shopPhone',
+    'address', 'description', 'logoUrl', 'status', 'active',
+    'rejectionReason', 'approvedByName', 'createdAt', 'updatedAt'
+    ])
+    && d.shopName is string && d.specialty in ['sebou', 'gifts', 'flowers', 'cakes', 'all_occasions']
+    && vid(d.ownerUid) && ph8(d.shopPhone) && s0(d.logoUrl, 100000)
+    && isStatus3(d.status) && d.active is bool;
+  }
+  function isValidOccasionProduct(d) {
+   return only(d, [
+    'shopId', 'shopName', 'ownerUid', 'occasionType', 'title',
+    'description', 'priceEgp', 'imageUrl', 'highlights', 'active',
+    'createdAt', 'updatedAt'
+    ])
+    && vid(d.shopId) && vid(d.ownerUid)
+    && d.occasionType in ['sebou', 'flowers', 'cakes', 'gifts', 'celebration']
+    && d.title is string && isNum(d.priceEgp, 1, 200000) && s0(d.imageUrl, 100000)
+    && d.highlights is list && d.highlights.size() <= 6 && d.active is bool;
+  }
+  function isValidMovingProvider(d) {
+   return only(d, [
+    'companyName', 'specialty', 'ownerUid', 'ownerName', 'phone',
+    'coverageArea', 'vehicleInfo', 'hasWinch', 'hasCarpenters', 'priceNote',
+    'status', 'active', 'rejectionReason', 'approvedByName', 'createdAt', 'updatedAt'
+    ])
+    && d.companyName is string && d.specialty in ['full_moving', 'carpentry_assembly', 'winch_lift', 'packing_crew']
+    && vid(d.ownerUid) && ph8(d.phone) && b2(d.hasWinch, d.hasCarpenters)
+    && isStatus3(d.status) && d.active is bool;
+  }
+  function isValidMovingRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone', 'companyName',
+    'serviceType', 'vehicleSize', 'roomsCount', 'needDisassembly', 'needPacking',
+    'needWinch', 'needAcTech', 'fromAddress', 'fromFloor', 'fromHasElevator',
+    'toAddress', 'toFloor', 'toHasElevator', 'preferredProviderId', 'preferredProviderName',
+    'moveDate', 'moveSlot', 'paymentMethod', 'notes', 'estimatedPriceEgp', 'finalPriceEgp',
+    'assignedTeamName', 'supervisorNote', 'handledByName', 'status',
+    'customerRating', 'customerRatingNote', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.customerId) && d.customerName is string && ph8(d.customerPhone)
+    && d.serviceType in ['full_move', 'disassembly_assembly', 'packing_move', 'single_items', 'intercity_move']
+    && d.vehicleSize in ['pickup_quarter', 'closed_medium', 'closed_large', 'carpentry_only']
+    && isInt(d.roomsCount, 1, 15) && b3(d.needDisassembly, d.needPacking, d.needWinch) && d.needAcTech is bool
+    && i0(d.fromFloor, 30) && i0(d.toFloor, 30) && b2(d.fromHasElevator, d.toHasElevator)
+    && isDateStr(d.moveDate) && isSlot(d.moveSlot) && isPayMethod(d.paymentMethod)
+    && n0(d.estimatedPriceEgp, 250000) && n0(d.finalPriceEgp, 250000)
+    && d.status in ['pending_review', 'quoted', 'confirmed', 'in_progress', 'completed', 'cancelled']
+    && cRat(d);
+  }
+  function isValidFee8(total, fee, net) {
+   return (total == 0 && fee == 0 && net == 0)
+    || (total > 0 && fee >= total * 0.08 - 1 && fee <= total * 0.08 + 1 && net >= total - fee - 0.02 && net <= total - fee + 0.02);
+  }
+  function isValidWaterPricing(d) {
+   return only(d, [
+    'price5TonEgp', 'price10TonEgp', 'price20TonEgp', 'price25TonEgp',
+    'appCommissionPercent', 'priceNote', 'updatedByName', 'updatedAt'
+    ])
+    && n50k(d.price5TonEgp) && n50k(d.price10TonEgp) && n50k(d.price20TonEgp) && n50k(d.price25TonEgp)
+    && d.appCommissionPercent == 8 && d.updatedAt is timestamp;
+  }
+  function isValidWaterDriver(d) {
+   return only(d, [
+    'ownerUid', 'driverName', 'phone', 'truckPlate', 'capacities',
+    'waterSource', 'coverageArea', 'hoseLengthMeters', 'hasPump', 'available',
+    'status', 'active', 'rejectionReason', 'approvedByName', 'notes', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.ownerUid) && d.driverName is string && ph8(d.phone)
+    && d.capacities is list && d.capacities.size() >= 1 && d.capacities.size() <= 4 && d.capacities[0] in [5, 10, 20, 25]
+    && d.waterSource in ['desalination', 'sweet_well', 'municipality_approved']
+    && i0(d.hoseLengthMeters, 200) && b2(d.hasPump, d.available) && isStatus3(d.status) && d.active is bool;
+  }
+  function isValidWaterRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone', 'companyName',
+    'capacityTons', 'waterType', 'deliveryUrgency', 'preferredDate', 'preferredSlot',
+    'areaName', 'address', 'locationLat', 'locationLng', 'locationLink', 'tankNotes',
+    'paymentMethod', 'quotedBasePriceEgp', 'finalPriceEgp', 'appCommissionPercent',
+    'appFeeEgp', 'driverNetEgp', 'targetDriverUid', 'assignedDriverUid',
+    'assignedDriverName', 'assignedDriverPhone', 'assignedTruckPlate',
+    'supervisorNote', 'handledByName', 'status', 'customerRating', 'customerRatingNote',
+    'driverLat', 'driverLng', 'driverLastLocationAt',
+    'proximityAlertMeters', 'proximityAlertTriggeredAt', 'proximityAlertDistanceMeters',
+    'createdAt', 'updatedAt'
+    ])
+    && vid(d.customerId) && d.customerName is string && ph8(d.customerPhone)
+    && d.capacityTons in [5, 10, 20, 25] && d.waterType in ['sweet_drinking', 'utility_tank']
+    && d.deliveryUrgency in ['asap', 'scheduled'] && d.preferredSlot in ['', 'morning', 'afternoon', 'evening', 'night']
+    && d.address is string && ll(d.locationLat, d.locationLng) && isPayMethod(d.paymentMethod)
+    && n50k(d.quotedBasePriceEgp) && n50k(d.finalPriceEgp) && d.appCommissionPercent == 8
+    && n50k(d.appFeeEgp) && n50k(d.driverNetEgp) && isValidFee8(d.finalPriceEgp, d.appFeeEgp, d.driverNetEgp)
+    && isWaterSt(d.status)
+    && cRat(d);
+  }
+  function isValidWaterUpdate(d) {
+   return n50k(d.finalPriceEgp) && d.appCommissionPercent == 8 && n50k(d.appFeeEgp) && n50k(d.driverNetEgp)
+    && isValidFee8(d.finalPriceEgp, d.appFeeEgp, d.driverNetEgp)
+    && isWaterSt(d.status);
+  }
+  function isNoContactText(s) {
+   return !s.lower().matches('.*([0-9٠-٩]{8,}|01[0125][\\s\\-._]*[0-9]{4,}|٠١[٠١٢٥][\\s\\-._]*[٠-٩]{4,}|@|https?://|www\\.|واتس|whatsapp|تليفون|موبايل|رقمي).*');
+  }
+  function isValidPhotos(arr, maxN) {
+   return arr is list && arr.size() >= 1 && arr.size() <= maxN
+    && ((isStr(arr[0], 30, 100000) && arr[0][0:11] == 'data:image/') || isOwnStorageImg(arr[0]));
+  }
+  function isValidCarCommission(price, comm) {
+   return (price < 1000000 && comm == 3000) || (price >= 1000000 && comm == 5000);
+  }
+  function isValidCarSaleListing(d) {
+   return only(d, [
+    'listingNumber', 'sellerId', 'sellerDisplayLabel', 'brand', 'model', 'year',
+    'priceEgp', 'commissionEgp', 'mileageKm', 'transmission', 'fuelType', 'bodyType',
+    'engineCc', 'color', 'paintCondition', 'licenseCity', 'licenseValidUntil',
+    'cityArea', 'title', 'description', 'photoUrls', 'acceptedTerms',
+    'acceptedCommissionProtection', 'status', 'supervisorNote', 'rejectionReason',
+    'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.sellerId) && isInt(d.year, 1970, 2030) && isNum(d.priceEgp, 20000, 50000000)
+    && isValidCarCommission(d.priceEgp, d.commissionEgp) && i0(d.mileageKm, 2000000)
+    && d.transmission in ['automatic', 'manual'] && d.fuelType in ['petrol', 'hybrid', 'electric', 'gas']
+    && d.bodyType in ['sedan', 'suv', 'hatchback', 'coupe', 'pickup', 'van'] && isInt(d.engineCc, 600, 10000)
+    && d.paintCondition in ['factory_full', 'factory_inside', 'clean_repaint', 'partial_repaint']
+    && d.title is string && d.description is string
+    && isNoContactText(d.title + ' ' + d.description + ' ' + d.model + ' ' + d.sellerDisplayLabel + ' ' + d.color + ' ' + d.licenseCity + ' ' + d.licenseValidUntil)
+    && isValidPhotos(d.photoUrls, 4) && d.acceptedTerms && d.acceptedCommissionProtection
+    && d.status in ['pending_review', 'approved', 'reserved', 'sold', 'rejected', 'withdrawn'];
+  }
+  function isValidCarSaleInquiry(d) {
+   return only(d, [
+    'inquiryNumber', 'listingId', 'listingNumber', 'carSummary', 'carPriceEgp',
+    'commissionEgp', 'sellerId', 'buyerId', 'buyerName', 'buyerPhone',
+    'offeredPriceEgp', 'preferredInspectionArea', 'buyerNotes', 'acceptedTerms',
+    'status', 'supervisorNote', 'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.listingId) && isNum(d.carPriceEgp, 20000, 50000000)
+    && isValidCarCommission(d.carPriceEgp, d.commissionEgp)
+    && vid(d.sellerId) && vid(d.buyerId) && ph8(d.buyerPhone)
+    && isNum(d.offeredPriceEgp, 20000, 50000000) && d.acceptedTerms
+    && d.status in ['pending_supervisor', 'supervisor_contacting', 'inspection_scheduled', 'deal_closed', 'cancelled'];
+  }
+  function isValidAptListing(d) {
+   return only(d, [
+    'listingNumber', 'ownerId', 'ownerDisplayLabel', 'title', 'rentalType',
+    'dailyPriceEgp', 'monthlyPriceEgp', 'annualPriceEgp', 'cityArea', 'distanceToSea', 'bedrooms',
+    'bathrooms', 'areaSqm', 'floorNumber', 'furnishing', 'amenities', 'description',
+    'photoUrls', 'status', 'supervisorNote', 'rejectionReason', 'handledByName',
+    'acceptedTerms', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.ownerId) && d.title is string && d.rentalType in ['daily', 'monthly', 'annual', 'both', 'flexible']
+    && n0(d.dailyPriceEgp, 100000) && oNum(d, 'monthlyPriceEgp', 0, 500000) && n0(d.annualPriceEgp, 5000000)
+    && (d.dailyPriceEgp >= 100 || (('monthlyPriceEgp' in d) && d.monthlyPriceEgp >= 500) || d.annualPriceEgp >= 5000)
+    && isInt(d.bedrooms, 1, 10) && isInt(d.bathrooms, 1, 6) && isInt(d.areaSqm, 25, 1000)
+    && d.furnishing in ['fully_furnished', 'semi_furnished', 'unfurnished']
+    && d.amenities is list && d.amenities.size() <= 10 && d.description is string
+    && isNoContactText(d.title + ' ' + d.description + ' ' + d.ownerDisplayLabel + ' ' + d.distanceToSea)
+    && isValidPhotos(d.photoUrls, 6) && d.status in ['pending', 'approved', 'rejected', 'rented'];
+  }
+  function isValidAptBooking(d) {
+   return only(d, [
+    'bookingNumber', 'listingId', 'listingNumber', 'apartmentTitle', 'cityArea',
+    'ownerId', 'renterId', 'renterName', 'renterPhone', 'paymentMethod', 'bookingType', 'unitPriceEgp',
+    'checkInDate', 'checkOutDate', 'durationCount', 'guestsCount',
+    'baseRentEgp', 'renterFeeEgp', 'ownerFeeEgp', 'totalAppFeeEgp', 'ownerNetPayoutEgp',
+    'estimatedTotalEgp', 'acceptedTerms', 'renterNotes',
+    'status', 'supervisorNote', 'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.listingId) && vid(d.ownerId) && vid(d.renterId) && ph8(d.renterPhone) && oPay(d)
+    && d.bookingType in ['daily', 'monthly', 'annual'] && isNum(d.unitPriceEgp, 100, 5000000)
+    && isDateStr(d.checkInDate) && isInt(d.durationCount, 1, 365) && isInt(d.guestsCount, 1, 20)
+    && isNum(d.estimatedTotalEgp, 100, 50000000)
+    && isAptBkSt(d.status);
+  }
+  function isValidAptWanted(d) {
+   return only(d, [
+    'requestNumber', 'requesterId', 'requesterDisplayLabel', 'title', 'rentalPeriod',
+    'budgetEgp', 'fromDate', 'toDate', 'durationCount', 'cityArea', 'bedrooms',
+    'furnishing', 'guestsCount', 'specifications', 'acceptedTerms', 'status',
+    'supervisorNote', 'rejectionReason', 'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.requesterId) && d.title is string && d.rentalPeriod in ['daily', 'monthly', 'annual']
+    && isNum(d.budgetEgp, 100, 5000000) && isDateStr(d.fromDate) && isDateStr(d.toDate)
+    && isInt(d.durationCount, 1, 365) && isInt(d.bedrooms, 1, 10)
+    && d.furnishing in ['fully_furnished', 'semi_furnished', 'unfurnished'] && isInt(d.guestsCount, 1, 20)
+    && d.specifications is string && isNoContactText(d.title + ' ' + d.specifications + ' ' + d.requesterDisplayLabel)
+    && d.acceptedTerms && d.status in ['pending', 'approved', 'matched', 'fulfilled', 'rejected'];
+  }
+  function isValidAptOffer(d) {
+   return only(d, [
+    'offerNumber', 'wantedRequestId', 'wantedRequestNumber', 'wantedTitle', 'requesterId',
+    'ownerId', 'ownerName', 'ownerPhone', 'linkedListingId', 'apartmentSummary',
+    'offeredPriceEgp', 'ownerNotes', 'acceptedTerms', 'status',
+    'supervisorNote', 'handledByName', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.wantedRequestId) && vid(d.requesterId) && vid(d.ownerId) && ph8(d.ownerPhone)
+    && isNum(d.offeredPriceEgp, 100, 5000000) && d.acceptedTerms
+    && d.status in ['pending_supervisor', 'contacting_parties', 'agreed', 'declined'];
+  }
+  function isValidHomeCare(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone',
+    'patientName', 'patientAge', 'preferredGender', 'serviceTypes',
+    'urgency', 'scheduledDate', 'scheduledTime', 'cityArea', 'addressDetails',
+    'medicalNotes', 'paymentMethod', 'companyName',
+    'nurseNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+    'assignedNurseUid', 'assignedNurseName', 'assignedNursePhone', 'supervisorNote', 'handledByName',
+    'status', 'customerRating', 'customerRatingNote', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.customerId) && ph8(d.customerPhone) && isInt(d.patientAge, 1, 120)
+    && d.preferredGender in ['any', 'male', 'female']
+    && d.serviceTypes is list && d.serviceTypes.size() >= 1 && d.serviceTypes.size() <= 6
+    && d.urgency in ['asap', 'scheduled'] && isDateStr(d.scheduledDate) && payF(d)
+    && isNum(d.nurseNetPriceEgp, 20, 50000) && d.appFeePercent == 5 && n0(d.appFeeAmountEgp, 5000)
+    && d.customerTotalEgp == d.nurseNetPriceEgp + d.appFeeAmountEgp
+    && d.status in ['pending_review', 'assigned', 'on_the_way', 'arrived', 'completed', 'cancelled']
+    && cRat(d);
+  }
+  function isValidCleaning(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone',
+    'packageType', 'roomsCount', 'areaSqm', 'hoursCount', 'includeSupplies',
+    'scheduledDate', 'scheduledTime', 'cityArea', 'addressDetails',
+    'mapLat', 'mapLng', 'linkedApartmentId', 'linkedApartmentTitle',
+    'customerNotes', 'paymentMethod', 'companyName', 'acceptedExclusiveTerms',
+    'providerNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+    'assignedProviderUid', 'assignedTeamName', 'assignedTeamPhone', 'completionPhotoUrls', 'settlementStatus',
+    'supervisorNote', 'handledByName', 'status', 'customerRating', 'customerRatingNote',
+    'createdAt', 'updatedAt'
+    ])
+    && vid(d.customerId) && ph8(d.customerPhone)
+    && d.packageType in ['checkout', 'hourly', 'deep', 'post_finishing']
+    && isInt(d.roomsCount, 1, 12) && isInt(d.areaSqm, 20, 1000) && i0(d.hoursCount, 12) && d.includeSupplies is bool
+    && isDateStr(d.scheduledDate) && payF(d) && d.acceptedExclusiveTerms
+    && isNum(d.providerNetPriceEgp, 50, 100000) && d.appFeePercent == 10 && n0(d.appFeeAmountEgp, 15000)
+    && d.customerTotalEgp == d.providerNetPriceEgp + d.appFeeAmountEgp
+    && d.completionPhotoUrls is list && (d.completionPhotoUrls.size() == 0 || isValidPhotos(d.completionPhotoUrls, 4))
+    && d.settlementStatus in ['unsettled', 'settled']
+    && d.status in ['pending_review', 'confirmed', 'on_the_way', 'arrived', 'in_progress', 'completed', 'cancelled']
+    && cRat(d);
+  }
+  function isValidCleaningPricing(d) {
+   return only(d, [
+    'checkoutBaseNetEgp', 'checkoutPerRoomNetEgp', 'checkoutSuppliesNetEgp',
+    'hourlyPerHourNetEgp', 'hourlySuppliesNetEgp',
+    'deepBaseNetEgp', 'deepPerRoomNetEgp', 'deepSuppliesNetEgp',
+    'postFinishingBaseNetEgp', 'postFinishingPerRoomNetEgp', 'postFinishingSuppliesNetEgp',
+    'extraAreaPerSqmNetEgp', 'priceNote', 'updatedByName', 'updatedAt'
+    ])
+    && n50k(d.checkoutBaseNetEgp) && n50k(d.deepBaseNetEgp) && n50k(d.postFinishingBaseNetEgp)
+    && n0(d.hourlyPerHourNetEgp, 10000) && n0(d.extraAreaPerSqmNetEgp, 500) && d.updatedAt is timestamp;
+  }
+  function isValidHomeCarePricing(d) {
+   return only(d, [
+    'injectionNetEgp', 'ivDripNetEgp', 'vitalsCheckNetEgp', 'woundDressingNetEgp',
+    'catheterElderlyNetEgp', 'customNursingNetEgp', 'extraServicePercent',
+    'urgentSurchargeNetEgp', 'priceNote', 'updatedByName', 'updatedAt'
+    ])
+    && n50k(d.injectionNetEgp) && n50k(d.ivDripNetEgp) && n50k(d.vitalsCheckNetEgp)
+    && n50k(d.woundDressingNetEgp) && n50k(d.catheterElderlyNetEgp) && n50k(d.customNursingNetEgp)
+    && isInt(d.extraServicePercent, 10, 100) && n0(d.urgentSurchargeNetEgp, 5000) && d.updatedAt is timestamp;
+  }
+  function isValidAptOwnerSummary(d) {
+   return only(d, [
+    'bookingNumber', 'listingId', 'listingNumber', 'apartmentTitle', 'cityArea',
+    'ownerId', 'renterId', 'renterDisplayLabel', 'bookingType', 'checkInDate',
+    'checkOutDate', 'durationCount', 'guestsCount', 'ownerNetPayoutEgp',
+    'status', 'supervisorNote', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.listingId) && vid(d.ownerId) && vid(d.renterId)
+    && d.bookingType in ['daily', 'monthly', 'annual']
+    && isDateStr(d.checkInDate) && isDateStr(d.checkOutDate)
+    && isInt(d.durationCount, 1, 365) && isInt(d.guestsCount, 1, 30)
+    && n0(d.ownerNetPayoutEgp, 50000000)
+    && d.status in ['pending', 'contacting_owner', 'confirmed', 'completed', 'cancelled'];
+  }
+  function prvBase(d) {
+   return vid(d.uid) && ph8(d.phone) && d.available is bool && isStatus4(d.status);
+  }
+  function isValidHomeCareNurse(d) {
+   return only(d, [
+    'uid', 'fullName', 'gender', 'phone', 'qualification', 'yearsExperience',
+    'specialties', 'coverageArea', 'bioNote', 'available', 'status',
+    'rejectionReason', 'reviewedByName', 'createdAt', 'updatedAt'
+    ])
+    && prvBase(d) && d.fullName is string && d.gender in ['male', 'female'] && i0(d.yearsExperience, 60)
+    && d.specialties is list && d.specialties.size() >= 1 && d.specialties.size() <= 6
+    && d.specialties.hasOnly(['injection', 'iv_drip', 'vitals_check', 'wound_dressing', 'catheter_elderly', 'custom_nursing']);
+  }
+  function isValidCleaningProvider(d) {
+   return only(d, [
+    'uid', 'teamName', 'leadName', 'phone', 'teamSize', 'packages',
+    'providesSupplies', 'coverageArea', 'bioNote', 'available', 'status',
+    'rejectionReason', 'reviewedByName', 'createdAt', 'updatedAt'
+    ])
+    && prvBase(d) && d.teamName is string && isInt(d.teamSize, 1, 15)
+    && d.packages is list && d.packages.size() >= 1 && d.packages.size() <= 4
+    && d.packages.hasOnly(['checkout', 'hourly', 'deep', 'post_finishing']) && d.providesSupplies is bool;
+  }
+  function isValidLaundryProvider(d) {
+   return only(d, [
+    'uid', 'laundryName', 'ownerName', 'phone', 'services',
+    'hasOwnDelivery', 'coverageArea', 'addressDetails', 'bioNote', 'available', 'status',
+    'rejectionReason', 'reviewedByName', 'createdAt', 'updatedAt'
+    ])
+    && prvBase(d) && d.laundryName is string && d.ownerName is string
+    && d.services is list && d.services.size() >= 1 && d.services.size() <= 2
+    && d.services.hasOnly(['carpets', 'clothes']) && d.hasOwnDelivery is bool;
+  }
+  function isValidAptCalendarBlock(d) {
+   return only(d, [
+    'listingId', 'bookingId', 'ownerId', 'renterId',
+    'checkInDate', 'checkOutDate', 'status', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.listingId) && vid(d.ownerId)
+    && isDateStr(d.checkInDate) && isDateStr(d.checkOutDate) && d.checkOutDate >= d.checkInDate
+    && d.status in ['pending', 'confirmed', 'blocked_by_owner', 'cancelled'];
+  }
+  function isValidLaundryPricing(d) {
+   return only(d, [
+    'carpetPerSqmEgp', 'silkCarpetPerSqmEgp', 'suitDryCleanEgp', 'coatDressEgp',
+    'regularPieceEgp', 'abayaGalabeyaEgp', 'blanketDuvetEgp', 'beddingSetEgp',
+    'curtainPieceEgp', 'deliveryFeeEgp', 'freeDeliveryMinEgp', 'expressSurchargeEgp',
+    'priceNote', 'updatedByName', 'updatedAt'
+    ])
+    && n50k(d.carpetPerSqmEgp) && n50k(d.silkCarpetPerSqmEgp)
+    && n50k(d.suitDryCleanEgp) && n50k(d.regularPieceEgp)
+    && n50k(d.deliveryFeeEgp) && d.updatedAt is timestamp;
+  }
+  function isValidLaundryRequest(d) {
+   return only(d, [
+    'requestNumber', 'customerId', 'customerName', 'customerPhone',
+    'serviceCategory', 'items', 'isExpress', 'itemsSubtotalEgp',
+    'expressFeeEgp', 'deliveryFeeEgp', 'customerTotalEgp',
+    'pickupDate', 'pickupTimeSlot', 'cityArea', 'addressDetails',
+    'customerNotes', 'paymentMethod', 'companyName',
+    'pickupCourierName', 'pickupCourierPhone', 'returnCourierName', 'returnCourierPhone',
+    'assignedProviderUid', 'assignedProviderName', 'assignedProviderPhone',
+    'supervisorNote', 'handledByName', 'status',
+    'customerRating', 'customerRatingNote', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.customerId) && ph8(d.customerPhone)
+    && d.serviceCategory in ['carpets', 'clothes', 'both']
+    && d.items is list && d.items.size() >= 1 && d.items.size() <= 20
+    && d.isExpress is bool && d.itemsSubtotalEgp is number && d.itemsSubtotalEgp >= 1 && d.itemsSubtotalEgp <= 200000
+    && d.customerTotalEgp == d.itemsSubtotalEgp + d.expressFeeEgp + d.deliveryFeeEgp
+    && isDateStr(d.pickupDate) && isSlot(d.pickupTimeSlot) && payF(d)
+    && oIdK(d, 'assignedProviderUid') && oS0(d, 'assignedProviderName', 120) && oS0(d, 'assignedProviderPhone', 25)
+    && d.status in ['pending_review', 'pickup_dispatched', 'washing', 'ready_for_return', 'return_dispatched', 'completed', 'cancelled']
+    && cRat(d);
+  }
+  function isValidSanadNotification(d) {
+   return only(d, [
+    'recipientUid', 'recipientScope', 'senderUid', 'category',
+    'title', 'body', 'targetPage', 'targetTab', 'refId', 'read', 'createdAt'
+    ])
+    && d.recipientScope in ['', 'sanad_apartments', 'sanad_home_care', 'sanad_cleaning', 'sanad_laundry', 'mobile_accessories', 'all_supervisors']
+    && (d.recipientUid != '' || d.recipientScope != '') && vid(d.senderUid)
+    && d.category in ['apartments', 'wanted_apartment', 'home_care', 'cleaning', 'laundry', 'mobile_accessories', 'system']
+    && d.title is string && d.body is string
+    && d.targetPage in ['sanad_apartments', 'sanad_home_care', 'sanad_cleaning', 'sanad_laundry', 'sanad_car', 'sanad_roadside', 'sanad_craftsman', 'sanad_clinic', 'sanad_water', 'sanad_moving', 'sanad_occasions', 'sanad_delivery', 'supervisor', 'careers', 'owner', 'track']
+    && d.read is bool && d.createdAt is timestamp;
+  }
+  function isValidJobApp(d) {
+   return only(d, [
+    'applicationNumber', 'track', 'applicantUid', 'fullName', 'phone', 'address',
+    'roleId', 'roleLabel', 'customSpecialty', 'idFrontPhotoUrl', 'idBackPhotoUrl',
+    'cvDataUrl', 'cvFileName', 'cvMimeType', 'notes', 'status', 'ownerReply',
+    'reviewedByName', 'createdAt', 'updatedAt'
+    ])
+    && isMe(d.applicantUid) && d.fullName is string && ph8(d.phone)
+    && d.track in ['service_field', 'administrative']
+    && s0(d.idFrontPhotoUrl, 160000) && s0(d.idBackPhotoUrl, 160000) && s0(d.cvDataUrl, 650000)
+    && d.status == 'pending' && d.ownerReply == '' && d.reviewedByName == '';
+  }
+  function isValidShiftLog(d) {
+   return only(d, [
+    'staffUid', 'staffDocId', 'staffName', 'staffRole', 'shiftType', 'shiftDate',
+    'status', 'checkInAt', 'durationMinutes', 'handoverSummary', 'pendingItemsNote',
+    'createdAt', 'updatedAt'
+    ])
+    && isMe(d.staffUid) && d.staffDocId is string && d.staffName is string
+    && d.shiftType in ['morning', 'evening', 'full_flexible']
+    && d.shiftDate is string && d.shiftDate.size() == 10
+    && d.status == 'active' && d.checkInAt is timestamp && d.durationMinutes == 0;
+  }
+  function isValidStaffTask(d) {
+   return only(d, [
+    'title', 'description', 'assigneeDocId', 'assigneeName', 'priority', 'status',
+    'dueDate', 'assignedByUid', 'assignedByName', 'assignedByRole',
+    'completionNote', 'completedByName', 'createdAt', 'updatedAt'
+    ])
+    && d.title is string && d.assigneeDocId is string && isMe(d.assignedByUid)
+    && d.priority in ['normal', 'urgent'] && d.status == 'todo'
+    && d.completionNote == '' && d.completedByName == '';
+  }
+  function isValidStaffAnn(d) {
+   return only(d, [
+    'title', 'body', 'audience', 'priority', 'pinned', 'createdByUid',
+    'createdByName', 'createdByRole', 'acknowledgedBy', 'createdAt', 'updatedAt'
+    ])
+    && d.title is string && d.body is string
+    && d.audience in ['all_staff', 'supervisors', 'customer_service']
+    && d.priority in ['normal', 'urgent'] && d.pinned is bool && isMe(d.createdByUid)
+    && d.acknowledgedBy is list && d.acknowledgedBy.size() == 0;
+  }
+  function isValidAuditLog(d) {
+   return only(d, [
+    'category', 'action', 'summary', 'targetId', 'targetLabel',
+    'actorUid', 'actorName', 'actorRole', 'createdAt'
+    ])
+    && d.category in ['pricing', 'careers', 'staff_roles', 'hr', 'finance', 'operations']
+    && d.action is string && d.summary is string && isMe(d.actorUid) && d.createdAt == now();
+  }
+  function isMatchingApprovedApt(lData, bk) {
+   return lData.status == 'approved'
+    && lData.ownerId == bk.ownerId
+    && (
+     (bk.bookingType == 'daily' && lData.dailyPriceEgp >= 100 && lData.dailyPriceEgp == bk.unitPriceEgp)
+     || (bk.bookingType == 'monthly' && ('monthlyPriceEgp' in lData) && lData.monthlyPriceEgp >= 500 && lData.monthlyPriceEgp == bk.unitPriceEgp)
+     || (bk.bookingType == 'annual' && lData.annualPriceEgp >= 5000 && lData.annualPriceEgp == bk.unitPriceEgp)
+    );
+  }
+  function isValidLostFoundReport(d) {
+   return only(d, [
+    'reportNumber', 'type', 'category', 'title', 'areaName', 'exactLandmark',
+    'incidentDate', 'description', 'verificationQuestion', 'photoUrl',
+    'preferSanadHandover', 'authorId', 'authorDisplayName', 'status',
+    'returnedNote', 'supervisorNote', 'createdAt', 'updatedAt'
+    ])
+    && d.type in ['lost', 'found'] && d.category in ['id_cards', 'wallet', 'keys', 'phone', 'bag', 'jewelry', 'other']
+    && d.title is string && isDateStr(d.incidentDate) && d.description is string
+    && !(d.title + ' ' + d.description + ' ' + d.exactLandmark + ' ' + d.verificationQuestion).matches('.*[0-9٠-٩]{14}.*')
+    && okOptImg(d.photoUrl) && d.preferSanadHandover is bool && vid(d.authorId)
+    && d.status in ['active', 'returned', 'closed'];
+  }
+  function isValidLostFoundClaim(d) {
+   return only(d, [
+    'claimNumber', 'reportId', 'reportNumber', 'reportTitle', 'reportType',
+    'reportAuthorId', 'claimantId', 'claimantName', 'claimantPhone',
+    'verificationAnswer', 'preferredHandoverNote', 'viaSanadSupervisor',
+    'status', 'authorResponseNote', 'createdAt', 'updatedAt'
+    ])
+    && vid(d.reportId) && d.reportType in ['lost', 'found'] && vid(d.reportAuthorId) && vid(d.claimantId)
+    && ph7(d.claimantPhone) && d.verificationAnswer is string && d.viaSanadSupervisor is bool
+    && d.status in ['pending', 'contacted', 'handed_over', 'declined'];
+  }
+  function isMatchingActiveLostFound(rData, c) {
+   return rData.status == 'active'
+    && rData.authorId == c.reportAuthorId
+    && rData.type == c.reportType
+    && rData.reportNumber == c.reportNumber;
+  }
+  function isValidRestaurantPromoSlide(d) {
+   return only(d, [
+    'badgeLabel', 'title', 'subtitle', 'ctaLabel', 'imageUrl',
+    'actionType', 'targetRestaurantId', 'accentHex', 'sortOrder', 'active',
+    'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+    ])
+    && d.title is string && isStr(d.imageUrl, 5, 450000)
+    && d.actionType in ['offers', 'restaurant', 'group_order', 'join_restaurant', 'none']
+    && d.accentHex is string && d.accentHex.matches('^#[0-9a-fA-F]{6}$')
+    && i0(d.sortOrder, 10000) && d.active is bool && vid(d.createdByUid);
+  }
+  function isValidErrandUpdate(d) {
+   return d.status in ['pending_review', 'assigned_to_courier', 'courier_accepted', 'in_transit', 'delivered', 'cancelled']
+    && n50k(d.deliveryFeeBase) && d.appServiceFeePercent == 10
+    && n0(d.appServiceFeeAmount, 10000) && isValidFee10(d.deliveryFeeBase, d.appServiceFeeAmount, d.finalCustomerFee)
+    && b3(d.supervisorSeen, d.courierSeen, d.customerNotified);
+  }
+  function isValidErrandDelivery(d) {
+   return only(d, [
+    'errandNumber', 'customerId', 'customerName', 'customerPhone', 'paymentMethod', 'pickupAddress',
+    'itemNotes', 'recipientName', 'recipientPhone', 'recipientAddress',
+    'status', 'deliveryFeeBase', 'appServiceFeePercent', 'appServiceFeeAmount', 'finalCustomerFee',
+    'assignedCourierId', 'assignedCourierName', 'assignedCourierPhone',
+    'assignedByUid', 'assignedByName', 'supervisorNote', 'cancellationReason',
+    'supervisorSeen', 'courierSeen', 'customerNotified',
+    'assignedAt', 'courierAcceptedAt', 'deliveredAt', 'createdAt', 'updatedAt'
+    ])
+    && isMe(d.customerId) && ph7(d.customerPhone) && oPay(d) && d.itemNotes is string && ph7(d.recipientPhone)
+    && d.status == 'pending_review' && d.deliveryFeeBase == 0 && d.appServiceFeePercent == 10
+    && d.appServiceFeeAmount == 0 && d.finalCustomerFee == 0
+    && (d.assignedCourierId + d.assignedCourierName + d.assignedCourierPhone + d.assignedByUid + d.assignedByName + d.supervisorNote + d.cancellationReason) == ''
+    && !d.supervisorSeen && !d.courierSeen && !d.customerNotified
+    && !d.keys().hasAny(['assignedAt', 'courierAcceptedAt', 'deliveredAt'])
+    && frTs();
+  }
+  match /users/{userId} {
+   allow get: if ownOf(userId) || ownOrRoles(['ceo', 'general', 'scoped', 'customer_service']);
+   allow list: if scSvc('users_hr');
+   allow create: if vid(userId)
+    && ownOf(userId)
+    && isValidUserProfile(inc())
+    && isMe(inc().uid)
+    && !inc().keys().hasAny([
+    'customCreditLimitEgp', 'accountStatus', 'suspensionReason',
+    'suspendedByUid', 'suspendedByName', 'suspendedByRole', 'suspendedAt',
+    'suspensionReviewedByUid', 'suspensionReviewedAt'
+    ])
+    && frTs();
+   allow update: if inc().uid == ex().uid && kpTs() && (
+    (opsOwn()
+     && oNum(inc(), 'customCreditLimitEgp', 500, 500000)
+     && (!('accountStatus' in inc()) || inc().accountStatus in ['active', 'suspended'])
+     && chg([
+      'customCreditLimitEgp', 'accountStatus', 'suspensionReason',
+      'suspendedByUid', 'suspendedByName', 'suspendedByRole', 'suspendedAt',
+      'suspensionReviewedByUid', 'suspensionReviewedAt', 'updatedAt'
+     ]))
+    || (scHr() && (
+     (oNum(inc(), 'customCreditLimitEgp', 500, 500000) && chg(['customCreditLimitEgp', 'updatedAt']))
+     || ((!('accountStatus' in ex()) || ex().accountStatus == 'active')
+      && 'accountStatus' in inc() && inc().accountStatus == 'pending_owner_confirmation'
+      && 'suspendedByUid' in inc() && isMe(inc().suspendedByUid)
+      && 'suspendedByRole' in inc() && inc().suspendedByRole == 'supervisor'
+      && 'suspendedAt' in inc() && inc().suspendedAt == now()
+      && chg(['accountStatus', 'suspensionReason', 'suspendedByUid', 'suspendedByName', 'suspendedByRole', 'suspendedAt', 'updatedAt']))
+    ))
+    || (ownOf(userId) && isMe(inc().uid)
+     && s120(inc().fullName) && ph8(inc().phone) && s0(inc().detailedAddress, 400)
+     && s0(inc().companyName, 140) && s0(inc().email, 160)
+     && chg(['fullName', 'companyName', 'detailedAddress', 'phone', 'email', 'updatedAt']))
+   );
+   allow delete: if (
+    opsOwn()
+    || (ownOf(userId) && (!('accountStatus' in ex()) || ex().accountStatus == 'active') && !('customCreditLimitEgp' in ex()))
+   );
+   match /devices/{deviceId} {
+    allow read, delete: if ownOf(userId);
+    allow create: if vid(userId) && vid(deviceId) && ownOf(userId)
+    && isValidUserDevice(inc()) && inc().userId == userId && inc().deviceId == deviceId
+    && !inc().revoked && !('revokedAt' in inc())
+    && inc().lastActiveAt == now() && frTs();
+    allow update: if ownOf(userId) && kpTs()
+    && noChg(['userId', 'deviceId', 'createdAt'])
+    && b2(inc().trusted, inc().revoked) && inc().lastActiveAt is timestamp
+    && (!inc().revoked || ('revokedAt' in inc() && inc().revokedAt == now()));
+   }
+   match /activityLogs/{logId} {
+    allow read, delete: if ownOf(userId);
+    allow create: if vid(userId) && vid(logId) && ownOf(userId)
+    && isValidUserActivityLog(inc()) && inc().userId == userId && frTs();
+    allow update: if ownOf(userId)
+    && chg(['alertAcknowledged', 'emailAlertStatus', 'updatedAt'])
+    && inc().alertAcknowledged is bool
+    && (!('emailAlertStatus' in inc()) || inc().emailAlertStatus in ['none', 'prepared', 'sent'])
+    && uNow();
+   }
+  }
+  function canSupCrD(d, t) {
+   let r = staffRole(d);
+   return isActiveSupDoc(d) && ((r == 'ceo' && isCeoSub(t)) || (r == 'general' && isGenSub(t)));
+  }
+  function canSupCr(t) {
+   let p = /databases/$(database)/documents/supervisors/$(myEmId());
+   return hasEm() && (isOwnEm() || (exists(p) && canSupCrD(get(p).data, t)));
+  }
+  function canSupUpD(d, o, n) {
+   let r = staffRole(d);
+   return isActiveSupDoc(d) && (
+    (r == 'ceo' && isCeoSub(o) && isCeoSub(n))
+    || (r == 'general' && isGenSub(o) && isGenSub(n))
+    || (r == 'internal_hr' && staffRole(o) in ['general', 'scoped', 'customer_service']
+     && chg(['shiftType', 'shiftHours', 'shiftDays', 'jobTitle', 'updatedAt']))
+   );
+  }
+  function canSupUp(o, n) {
+   let p = /databases/$(database)/documents/supervisors/$(myEmId());
+   return hasEm() && (isOwnEm() || (exists(p) && canSupUpD(get(p).data, o, n)));
+  }
+  match /supervisors/{supervisorId} {
+   allow read: if hasEm() && (isOwnEm() || supervisorId == myEmId() || supHasSc(['ceo', 'general', 'internal_hr'], ['users_hr']));
+   allow create: if vid(supervisorId)
+    && isValidSupervisor(inc())
+    && isMe(inc().addedBy)
+    && supervisorId == emailToId(inc().email)
+    && cNow()
+    && (!('updatedAt' in inc()) || uNow())
+    && canSupCr(inc());
+   allow update: if onlySup(inc())
+    && inc().email == ex().email && inc().addedBy == ex().addedBy
+    && inc().createdAt == ex().createdAt && uNow()
+    && s120(inc().name) && oBool(inc(), 'active')
+    && (!('role' in inc()) || inc().role in allRoles())
+    && (staffRole(inc()) != 'scoped' || ('scopes' in inc() && inc().scopes is list && inc().scopes.size() >= 1 && inc().scopes.size() <= 20))
+    && canSupUp(ex(), inc());
+   allow delete: if siteOwn() || (isCeo() && isCeoSub(ex()));
+  }
+  match /products/{productId} {
+   allow get: if vid(productId);
+   allow list: if ex().active || scStMob();
+   allow create: if vid(productId)
+    && isValidProduct(inc())
+    && frTs()
+    && (
+    scProd(inc().category) ||
+    (
+    isApprovedActiveMerchant()
+    && inc().basePrice >= 0.01
+    && 'merchantId' in inc() && 'merchantShopName' in inc()
+    && inc().merchantId == myEmId()
+    && inc().merchantShopName == docGet('merchants', myEmId()).shopName
+    && inc().soldCount == 0 && !inc().isBestSeller && inc().active
+    && (!('merchantOriginalPrice' in inc()) || inc().merchantOriginalPrice == inc().basePrice)
+    && !inc().get('supervisorPriceConfirmed', false)
+    && !inc().keys().hasAny(['appProfitPercent', 'appProfitAmount', 'supervisorConfirmedBy', 'supervisorConfirmedAt'])
+    )
+    );
+   allow update: if kpTs()
+    && onlyProd(inc())
+    && s140(inc().name) && isValidCategory(inc().category)
+    && n0(inc().basePrice, 500000) && i100k(inc().stock)
+    && s0(inc().imageUrl, 100000) && b3(inc().isBestSeller, inc().isOnOffer, inc().active)
+    && (
+    (scProd(ex().category == inc().category ? inc().category : '') && noChg(['merchantId', 'merchantShopName', 'createdAt']))
+    || (
+     isApprovedActiveMerchant()
+     && inc().basePrice >= 0.01
+     && 'merchantId' in ex() && ex().merchantId == myEmId()
+     && !ex().get('supervisorPriceConfirmed', false)
+     && (!('merchantOriginalPrice' in inc()) || inc().merchantOriginalPrice == inc().basePrice)
+     && noChg([
+      'isBestSeller', 'active', 'soldCount', 'merchantId', 'merchantShopName',
+      'appProfitPercent', 'appProfitAmount', 'supervisorPriceConfirmed',
+      'supervisorConfirmedBy', 'supervisorConfirmedAt', 'createdAt'
+     ])
+    )
+    );
+   allow delete: if (
+    scProd(ex().category)
+    || (isApprovedActiveMerchant() && 'merchantId' in ex() && ex().merchantId == myEmId() && !ex().get('supervisorPriceConfirmed', false))
+   );
+  }
+  match /productCosts/{productId} {
+   allow read: if finAdm();
+   allow create, update: if finAdm() && vid(productId) && isValidProductCost(inc(), productId) && uNow();
+   allow delete: if finAdm();
+  }
+  function okOrdCr(d) {
+   let ld = d.get('loyaltyDiscount', 0);
+   let pd = d.get('promoDiscount', 0);
+   let lp = d.get('loyaltyPointsUsed', 0);
+   let sp = /databases/$(database)/documents/storeSettings/store_shipping;
+   let sf = exists(sp) ? get(sp).data.get('shippingFeeEgp', 30) : 30;
+   let sup = isSup();
+   let noOl = d.get('onlinePaymentStatus', 'not_required') == 'not_required';
+   let noTr = !('transferVerificationStatus' in d);
+   let fullM = d.monthlyInstallment == d.finalTotal;
+   return isValidOrderCore(d) && isMe(d.customerId) && d.status == 'pending'
+    && docEx('users', uid()) && isValidOrderUser(docGet('users', uid()), d.paymentMethod, d.companyName, sup)
+    && (
+     (pd == 0 && d.finalTotal + ld >= (d.baseTotal * 90) / 100 - 45)
+     || (pd > 0 && pd <= (d.baseTotal * 2 + d.shippingTotal) && 'promoCode' in d && d.promoCode is string && d.promoCode.size() >= 3 && (
+      (docEx('promoCodes', d.promoCode) && docGet('promoCodes', d.promoCode).active == true)
+      || (d.promoCode == 'SANAD10' && pd <= ((d.finalTotal + pd + ld) * 10) / 100 + 1)
+      || (d.promoCode == 'WELCOME50' && pd <= 50)
+     ))
+    )
+    && ((lp + ld == 0) || (isInt(lp, 50, 2500) && isNum(ld, 5, 250) && ld * 10 <= lp && ld <= ((d.finalTotal + ld) * 25) / 100 + 2))
+    && !('paymobTransactionId' in d) && !('paidAt' in d)
+    && !('transferReviewedBy' in d) && !('transferReviewedAt' in d)
+    && d.get('codShippingFee', sf) == sf && d.finalTotal >= sf + 1
+    && (
+     (d.paymentMethod == 'cod' && fullM && noOl && noTr)
+     || (d.paymentMethod == 'instapay_wallet' && fullM && noOl
+      && isTransferChannel(d.transferChannel) && oS0(d, 'transferReference', 80) && oS0(d, 'transferSenderInfo', 80)
+      && isValidReceiptImg(d.transferReceiptDataUrl) && d.transferVerificationStatus == 'pending_review')
+     || (d.paymentMethod == 'visa' && fullM
+      && d.get('onlinePaymentStatus', 'pending_payment') == 'pending_payment' && noTr)
+     || (d.paymentMethod in ['salary', 'installment3'] && d.companyName.size() >= 2 && (sup || isVerifiedEmployee())
+      && noOl && noTr
+      && ((d.paymentMethod == 'salary' && fullM)
+       || (d.paymentMethod == 'installment3' && d.monthlyInstallment >= 1 && d.monthlyInstallment * 3 >= d.finalTotal && d.monthlyInstallment * 3 <= d.finalTotal + 3)))
+    )
+    && frTs();
+  }
+  match /orders/{orderId} {
+   allow read: if ver() && (
+    isMe(ex().customerId)
+    || scAud(['store_ops', 'users_hr', 'sanad_delivery', 'mobile_accessories'])
+    || (isActiveCourier() && 'assignedCourierId' in ex() && ex().assignedCourierId == myEmId())
+    || isActiveHrForCompany(ex().companyName)
+   );
+   allow create: if vid(orderId) && ver() && okOrdCr(inc());
+   allow update: if ver() && kpTs() && (
+    (isValidOrderUpdate(inc())
+     && (noChg(['paidInstallments', 'lastPaymentRecordedAt', 'lastPaymentRecordedBy']) || okRepay())
+     && (
+      (hA2('store_ops', 'users_hr')
+       && (!('transferVerificationStatus' in inc()) || inc().transferVerificationStatus in ['pending_review', 'verified', 'rejected'])
+       && chg([
+        'status', 'assignedCourierId', 'assignedCourierName', 'assignedCourierPhone',
+        'deliveredAt', 'codCollected', 'courierNotifiedAt', 'courierSeen', 'pickupMerchants',
+        'paidInstallments', 'lastPaymentRecordedAt', 'lastPaymentRecordedBy',
+        'onlinePaymentStatus', 'paymobIntentionId', 'paymobTransactionId', 'cardBrand', 'cardLast4', 'paidAt',
+        'transferVerificationStatus', 'transferReviewedBy', 'transferReviewedAt', 'transferReviewNote',
+        'updatedAt'
+       ]))
+      || (hA2('sanad_delivery', 'mobile_accessories')
+       && chg([
+        'status', 'assignedCourierId', 'assignedCourierName', 'assignedCourierPhone',
+        'deliveredAt', 'courierNotifiedAt', 'courierSeen', 'updatedAt'
+       ]))
+      || (scSt()
+       && eStI(['pending', 'confirmed', 'preparing', 'out_for_delivery'])
+       && ex().get('onlinePaymentStatus', '') != 'paid'
+       && ex().get('transferVerificationStatus', '') != 'verified'
+       && okOrdShip(inc())
+       && chg(['codShippingFee', 'shippingTotal', 'finalTotal', 'monthlyInstallment', 'shippingFeeNote', 'shippingFeeAdjustedBy', 'updatedAt']))
+      || (isActiveHrForCompany(ex().companyName)
+       && chg(['paidInstallments', 'lastPaymentRecordedAt', 'lastPaymentRecordedBy', 'updatedAt']))
+     ))
+    || (isActiveCourier() && 'assignedCourierId' in ex() && ex().assignedCourierId == myEmId() && (
+     (eStI(['pending', 'confirmed', 'preparing', 'out_for_delivery'])
+      && iStI(['out_for_delivery', 'delivered'])
+      && oNow('deliveredAt') && oBool(inc(), 'codCollected') && oBool(inc(), 'courierSeen')
+      && chg(['status', 'deliveredAt', 'codCollected', 'courierSeen', 'updatedAt']))
+     || (inc().courierSeen == true && chg(['courierSeen', 'updatedAt']))
+    ))
+    || cCanc(['pending'])
+    || (meC() && (
+     (ex().paymentMethod == 'visa' && ex().status != 'cancelled'
+      && ex().get('onlinePaymentStatus', 'pending_payment') in ['pending_payment', 'failed']
+      && (
+       (isStr(inc().paymobIntentionId, 3, 120) && chg(['paymobIntentionId', 'updatedAt']))
+       || (inc().onlinePaymentStatus == 'failed'
+        && chg(['onlinePaymentStatus', 'paymobTransactionId', 'paymobIntentionId', 'cardBrand', 'cardLast4', 'updatedAt']))
+       || (inc().onlinePaymentStatus == 'paid' && ex().get('paymobIntentionId', '') != ''
+        && inc().paymobTransactionId is string && inc().paymobTransactionId.matches('^[0-9]{5,24}$')
+        && oNow('paidAt')
+        && chg(['onlinePaymentStatus', 'paymobTransactionId', 'paymobIntentionId', 'cardBrand', 'cardLast4', 'paidAt', 'updatedAt']))
+      ))
+     || (ex().paymentMethod == 'instapay_wallet' && ex().status != 'cancelled'
+      && ex().get('transferVerificationStatus', '') == 'rejected'
+      && isTransferChannel(inc().transferChannel) && oS0(inc(), 'transferReference', 80)
+      && isValidReceiptImg(inc().transferReceiptDataUrl) && inc().transferVerificationStatus == 'pending_review'
+      && chg(['transferChannel', 'transferReference', 'transferSenderInfo', 'transferReceiptDataUrl', 'transferVerificationStatus', 'updatedAt']))
+     || (eSt('delivered') && 'assignedCourierId' in ex() && ex().assignedCourierId != ''
+      && isInt(inc().courierRating, 1, 5) && oS0(inc(), 'courierRatingComment', 300) && inc().courierRatedAt == now()
+      && chg(['courierRating', 'courierRatingComment', 'courierRatedAt', 'updatedAt']))
+    ))
+   );
+  }
+  match /supportThreads/{threadId} {
+   allow read: if ver() && (isMe(ex().customerId) || scSvc('users_hr') || isEsc(ex()));
+   allow create: if ver() && isValidSupportThread(inc())
+    && vid(threadId) && meIncC() && iSt('open') && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['open', 'replied', 'closed'])
+    && o500(inc().lastMessage) && inc().unreadBySupervisor is bool
+    && (!('escalationStatus' in inc()) || inc().escalationStatus in ['none', 'escalated', 'resolved'])
+    && (
+    (scSvc('users_hr') && chg([
+     'status', 'lastMessage', 'unreadBySupervisor',
+     'escalatedToScope', 'escalationStatus', 'escalationNote',
+     'escalatedByUid', 'escalatedByName', 'escalatedAt',
+     'escalationResolutionNote', 'escalationResolvedByName', 'escalationResolvedAt', 'updatedAt'
+    ]))
+    || (isEsc(ex()) && chg([
+     'status', 'lastMessage', 'unreadBySupervisor',
+     'escalationStatus', 'escalationResolutionNote',
+     'escalationResolvedByName', 'escalationResolvedAt', 'updatedAt'
+    ]))
+    || (meC() && ex().status != 'closed' && iSt('open') && inc().unreadBySupervisor
+     && chg(['status', 'lastMessage', 'unreadBySupervisor', 'updatedAt']))
+    );
+   match /messages/{messageId} {
+    allow read: if vid(threadId) && ver() && (scSvc('users_hr') || okThRd(threadId));
+    allow create: if vid(threadId) && vid(messageId) && ver() && isValidSupportMessage(inc())
+    && cNow()
+    && existsAfter(/databases/$(database)/documents/supportThreads/$(threadId))
+    && (
+    (siteOwn() && inc().senderRole == 'owner')
+    || (isCs() && inc().senderRole == 'customer_service')
+    || (scHr() && inc().senderRole in ['supervisor', 'customer_service'])
+    || okThCr(threadId, inc().senderRole)
+    );
+   }
+  }
+  match /productReviews/{reviewId} {
+   allow get: if vid(reviewId);
+   allow list: if ex().active || scSt();
+   allow create: if ver() && isValidProductReview(inc())
+    && vid(reviewId) && inc().active && reviewId == inc().productId + '__' + uid() && frTs();
+   allow update: if ver() && isMe(ex().authorId) && kpTs()
+    && s120(inc().authorName) && isInt(inc().rating, 1, 5) && s2(inc().comment, 600)
+    && chg(['authorName', 'rating', 'comment', 'updatedAt']);
+   allow delete: if ver() && (isMe(ex().authorId) || scSt());
+  }
+  match /merchantReviews/{reviewId} {
+   allow get: if vid(reviewId);
+   allow list: if ex().active || scSt();
+   allow create: if ver() && isValidMerchantReview(inc())
+    && vid(reviewId) && inc().active && reviewId == inc().merchantId + '__' + uid() && frTs();
+   allow update: if ver() && isMe(ex().authorId) && kpTs()
+    && isInt(inc().rating, 1, 5) && isInt(inc().serviceRating, 1, 5)
+    && isInt(inc().packagingRating, 1, 5) && isInt(inc().speedRating, 1, 5)
+    && s0(inc().comment, 600) && inc().tags is list && inc().tags.size() <= 5
+    && chg(['merchantName', 'merchantType', 'authorName', 'rating', 'serviceRating', 'packagingRating', 'speedRating', 'comment', 'tags', 'verifiedOrder', 'updatedAt']);
+   allow delete: if ver() && (isMe(ex().authorId) || scSt());
+  }
+  match /promotions/{promoId} {
+   allow read: if resource == null || ex().active || opsOwn();
+   allow create, update: if opsOwn() && vid(promoId) && isValidPromotion(inc())
+    && (resource == null ? (isMe(inc().createdBy) && frTs()) : (kpTs() && noChg(['createdBy', 'createdAt'])));
+   allow delete: if opsOwn();
+  }
+  match /wishlistItems/{itemId} {
+   allow read: if ver() && ((resource == null && itemId.split('__')[0] == uid()) || (resource != null && isMe(ex().userId)));
+   allow create: if vid(itemId) && ver() && isValidWishlistItem(inc())
+    && itemId == uid() + '__' + inc().productId && cNow();
+   allow delete: if ver() && isMe(ex().userId);
+  }
+  match /promoCodes/{codeId} {
+   allow get: if vid(codeId);
+   allow list: if opsOwn();
+   allow create, update: if opsOwn() && vid(codeId) && isValidPromoCode(inc()) && codeId == inc().code
+    && (resource == null ? (isMe(inc().createdBy) && frTs()) : (kpTs() && noChg(['code', 'createdBy', 'createdAt'])));
+   allow delete: if opsOwn();
+  }
+  match /companyLimits/{companyId} {
+   allow get: if ver();
+   allow list: if scFin('users_hr');
+   allow create, update: if opsOwn() && isValidCompanyLimit(inc()) && uNow() && vid(companyId);
+   allow delete: if opsOwn();
+  }
+  match /merchants/{merchantId} {
+   allow read: if scFin('store_ops') || isMyEmailId(merchantId);
+   allow create: if vid(merchantId)
+    && isValidMerchant(inc())
+    && merchantId == emailToId(inc().email)
+    && !inc().catalogSubmitted && frTs()
+    && (
+    (opsOwn() && iSt('approved') && isMe(inc().approvedBy))
+    || (isMyEmailId(merchantId) && stP() && isMe(inc().submittedByUid) && inc().approvedBy == '')
+    );
+   allow update: if kpTs()
+    && onlyMerch(inc())
+    && isStatus3(inc().status) && inc().catalogSubmitted is bool
+    && oInt(inc(), 'prepTimeMinutes', 5, 120) && oBool(inc(), 'busyMode') && oInt(inc(), 'busyExtraMinutes', 5, 60)
+    && (
+    ((opsOwn() || (isMyEmailId(merchantId) && eSt('rejected') && stP() && !inc().catalogSubmitted && inc().approvedBy == ''))
+     && noChg(['email', 'submittedByUid', 'createdAt']))
+    || ((scSt() || (isMyEmailId(merchantId) && eSt('approved'))) && chgPrep())
+    || (isMyEmailId(merchantId) && eSt('approved') && !ex().catalogSubmitted && (
+     (inc().catalogSubmitted && chg(['catalogSubmitted', 'updatedAt']))
+     || noChg(['email', 'shopName', 'phone', 'ownerName', 'merchantType', 'status', 'catalogSubmitted', 'submittedByUid', 'approvedBy', 'createdAt'])
+    ))
+    );
+   allow delete: if opsOwn();
+  }
+  function chgPrep() {
+   return chg(['prepTimeMinutes', 'busyMode', 'busyExtraMinutes', 'deliveryTimeText', 'updatedAt']);
+  }
+  function okShopUp(id) {
+   return kpTs() && inc().active is bool && s0(inc().imageUrl, 100000)
+    && oInt(inc(), 'prepTimeMinutes', 5, 120) && oBool(inc(), 'busyMode') && (
+    ((scSt() || (isApprovedActiveMerchant() && id == myEmId() && inc().active == ex().active)) && noChg(['merchantId', 'createdAt']))
+    || (isApprovedMerchantOwner(id) && chgPrep())
+   );
+  }
+  match /restaurants/{restaurantId} {
+   allow read: if resource == null || ex().active || scSt() || isMyEmailId(restaurantId);
+   allow create: if isValidRestaurantProfile(inc()) && vid(restaurantId) && inc().merchantId == restaurantId && frTs()
+    && (scSt() || (isApprovedActiveMerchant() && restaurantId == myEmId() && inc().active));
+   allow update: if okShopUp(restaurantId);
+   allow delete: if scSt();
+  }
+  match /publicPartners/{partnerId} {
+   allow read: if resource == null || ex().active || scSt() || isMyEmailId(partnerId);
+   allow create: if isValidPublicPartner(inc()) && vid(partnerId) && inc().merchantId == partnerId && frTs()
+    && (scSt() || (isApprovedActiveMerchant() && partnerId == myEmId() && inc().active));
+   allow update: if okShopUp(partnerId);
+   allow delete: if scSt();
+  }
+  match /categories/{categoryId} {
+   allow read: if resource == null || ex().active || scSt();
+   allow create, update: if isValidCategory(categoryId) && scSt() && isValidStoreCategory(inc())
+    && (resource == null ? frTs() : kpTs());
+   allow delete: if isValidCategory(categoryId) && scSt();
+  }
+  match /shoppingLists/{listId} {
+   allow read: if ver() && (resource == null || isMe(ex().userId));
+   allow create: if ver() && isValidShoppingList(inc()) && vid(listId) && frTs();
+   allow update: if ver() && isMe(ex().userId) && kpTs()
+    && s80(inc().name) && inc().items is list && inc().items.size() >= 1 && inc().items.size() <= 30 && inc().items[0] is map
+    && chg(['name', 'items', 'updatedAt']);
+   allow delete: if ver() && isMe(ex().userId);
+  }
+  match /restockReminders/{reminderId} {
+   allow read: if ver() && ((resource == null && reminderId.split('__')[0] == uid()) || (resource != null && isMe(ex().userId)));
+   allow create: if ver() && isValidRestockReminder(inc()) && vid(reminderId) && reminderId == uid() + '__' + inc().productId && frTs();
+   allow update: if ver() && isMe(ex().userId) && kpTs()
+    && isInt(inc().intervalDays, 1, 180) && inc().enabled is bool
+    && chg(['productName', 'category', 'intervalDays', 'nextRemindAtMs', 'lastNotifiedAtMs', 'enabled', 'updatedAt']);
+   allow delete: if ver() && isMe(ex().userId);
+  }
+  match /gameyaSubscriptions/{subscriptionId} {
+   allow read: if ver() && (
+    isMe(ex().userId) || scAud(['gameya', 'users_hr']) || isActiveHrForCompany(ex().companyName)
+   );
+   allow create: if vid(subscriptionId) && ver() && isValidGameyaSubscription(inc())
+    && inc().vodafoneCashConfirmed && frTs() && hSc('gameya') && iStI(['pending', 'approved']);
+   allow update: if ver() && kpTs()
+    && iStI(['pending', 'approved', 'active', 'completed', 'cancelled']) && (
+    (hSc('gameya') && isInt(inc().payoutMonthNumber, 1, 10)
+     && n0(inc().adminFeePercent, 20) && n0(inc().adminFeeAmount, 100000) && n0(inc().netPayoutAmount, 500000)
+     && chg(['status', 'gameyaGroupName', 'linkedBySupervisor', 'payoutMonthNumber', 'payoutMonthLabel', 'preferredPayoutDay', 'adminFeePercent', 'adminFeeAmount', 'netPayoutAmount', 'notes', 'updatedAt']))
+    || (isMe(ex().userId) && eSt('pending') && stC() && chgSt())
+   );
+  }
+  match /employeeVerifications/{userId} {
+   allow read: if ver() && (
+    isMe(userId)
+    || (resource != null && isMe(ex().userId))
+    || (hasEm() && (isOwnEm() || supHasSc(['ceo', 'general', 'customer_service'], ['users_hr', 'gameya'])))
+    || (resource != null && isActiveHrForCompany(ex().companyName))
+   );
+   allow create: if vid(userId) && ownOf(userId) && isValidEmployeeVerification(inc())
+    && isMe(inc().userId) && !('approvedCreditLimitEgp' in inc()) && frTs() && isValidKycSubmission(inc());
+   allow update: if ver() && kpTs() && (
+    (isMe(inc().reviewedBy)
+     && iStI(['pending', 'verified', 'rejected', 'suspended'])
+     && oNum(inc(), 'approvedCreditLimitEgp', 500, 500000)
+     && chg(['status', 'rejectionReason', 'reviewedBy', 'escalatedToOwner', 'escalatedBy', 'approvedCreditLimitEgp', 'updatedAt'])
+     && (opsOwn() || (!ex().get('escalatedToOwner', false) && (
+      (scHr() && ((iSt('suspended') && inc().get('escalatedToOwner', false) == true && 'escalatedBy' in inc() && isMe(inc().escalatedBy))
+       || (iStI(['verified', 'rejected']) && !inc().get('escalatedToOwner', false))))
+      || (isActiveHrForCompany(ex().companyName) && noChg(['escalatedToOwner', 'escalatedBy'])
+       && iStI(['verified', 'rejected']) && !inc().get('escalatedToOwner', false))
+     ))))
+    || (ownOf(userId) && eSt('rejected')
+     && okReqImg(inc().idCardImageUrl) && isValidKycSubmission(inc())
+     && noChg(['userId', 'approvedCreditLimitEgp', 'createdAt']))
+   );
+   allow delete: if opsOwn() || (ownOf(userId) && eSt('rejected'));
+  }
+  match /uniquePhones/{phoneKey} {
+   allow get: if ver();
+   allow create: if okUniq(phoneKey, '^ph_[a-f0-9]{16,64}$');
+   allow delete: if ver() && (isMe(ex().userId) || scHr());
+  }
+  match /uniqueNationalIds/{nidKey} {
+   allow get: if ver();
+   allow create: if okUniq(nidKey, '^nid_[a-f0-9]{16,64}$');
+   allow delete: if ver() && (isMe(ex().userId) || scHr());
+  }
+  match /uniqueIdCardHashes/{cardHash} {
+   allow get: if ver();
+   allow create: if okUniq(cardHash, '^idc_[a-f0-9]{16,64}$');
+   allow delete: if ver() && (isMe(ex().userId) || scHr());
+  }
+  match /merchantOrders/{merchantOrderId} {
+   allow get: if ver() && (scFin('store_ops') || meC() || isApprovedMerchantOwner(ex().merchantId));
+   allow list: if ver() && (scFin('store_ops') || isMe(ex().customerId) || isMyEmailId(ex().merchantId));
+   allow create: if vid(merchantOrderId) && ver() && isValidMerchantOrder(inc())
+    && existsAfter(/databases/$(database)/documents/orders/$(inc().orderId))
+    && isMe(getAfter(/databases/$(database)/documents/orders/$(inc().orderId)).data.customerId)
+    && merchantOrderId == (inc().orderId + '__' + inc().merchantId)
+    && docEx('merchants', inc().merchantId);
+   allow update: if ver() && isValidMerchantOrderUpdate(inc()) && kpTs() && (
+    (finAdm() && chg(['orderStatus', 'payoutStatus', 'paidAt', 'paidBy', 'updatedAt']) && (
+     (inc().payoutStatus == ex().payoutStatus && noChg(['paidAt', 'paidBy']))
+     || (ex().payoutStatus == 'unpaid' && ex().orderStatus != 'cancelled' && inc().orderStatus != 'cancelled'
+      && inc().payoutStatus == 'paid' && inc().paidAt == now() && isMe(inc().paidBy))
+     || (ex().payoutStatus == 'paid' && inc().payoutStatus == 'unpaid' && !('paidAt' in inc()) && !('paidBy' in inc()))
+    ))
+    || (scSt() && chg(['orderStatus', 'updatedAt']))
+    || (isActiveCourier() && docEx('orders', ex().orderId) && docGet('orders', ex().orderId).assignedCourierId == myEmId()
+     && inc().orderStatus in ['out_for_delivery', 'delivered'] && chg(['orderStatus', 'updatedAt']))
+    || (isApprovedMerchantOwner(ex().merchantId) && inc().merchantSeen && chg(['merchantSeen', 'updatedAt']))
+    || (meC() && ex().orderStatus == 'pending' && inc().orderStatus == 'cancelled' && chg(['orderStatus', 'updatedAt']))
+   );
+  }
+  match /couriers/{courierId} {
+   allow read: if ver() && (hScs(['store_ops', 'sanad_delivery', 'mobile_accessories']) || ceoHr() || isMyEmailId(courierId));
+   allow create: if emVer() && vid(courierId) && isValidCourier(inc())
+    && courierId == emailToId(inc().email) && isMe(inc().addedBy) && frTs()
+    && (scDl() || (request.auth.token.email is string && courierId == myEmId()
+     && inc().email.lower() == request.auth.token.email.lower()
+     && !inc().active && 'status' in inc() && stP()
+     && 'submittedByUid' in inc() && isMe(inc().submittedByUid)));
+   allow update: if emVer() && vid(courierId) && kpTs()
+    && s120(inc().name) && ph8(inc().phone) && inc().active is bool
+    && (!('status' in inc()) || isStatus3(inc().status)) && (
+    (scDl() && chg(['name', 'phone', 'zone', 'vehicleType', 'notes', 'status', 'active', 'updatedAt']))
+    || (isActiveCourier() && isMyEmailId(courierId)
+     && oNum(inc(), 'lastLat', -90, 90) && oNum(inc(), 'lastLng', -180, 180)
+     && oBool(inc(), 'isOnline') && oNow('lastLocationAt')
+     && chg(['lastLat', 'lastLng', 'lastLocationAt', 'isOnline', 'updatedAt']))
+    || (isMyEmailId(courierId) && ex().get('status', '') == 'rejected' && !ex().active
+     && inc().get('status', '') == 'pending'
+     && chg(['name', 'phone', 'zone', 'vehicleType', 'notes', 'status', 'updatedAt']))
+   );
+   allow delete: if scDl();
+  }
+  match /courierLeaveRequests/{leaveId} {
+   allow read: if ver() && (scDl() || ceoHr() || isMe(ex().courierUid) || isMyEmailId(ex().courierId));
+   allow create: if emVer() && vid(leaveId) && isActiveCourier() && isValidCourierLeaveRequest(inc())
+    && isMe(inc().courierUid) && isMyEmailId(inc().courierId) && stP()
+    && (inc().decisionNote + inc().reviewedByUid + inc().reviewedByName) == ''
+    && !('reviewedAt' in inc()) && frTs();
+   allow update: if emVer() && kpTs() && scDl()
+    && eSt('pending') && iStI(['approved', 'rejected'])
+    && isMe(inc().reviewedByUid) && s120(inc().reviewedByName) && oS0(inc(), 'decisionNote', 400)
+    && 'reviewedAt' in inc() && inc().reviewedAt == now()
+    && chg(['status', 'decisionNote', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt']);
+   allow delete: if siteOwn() || (emVer() && isMe(ex().courierUid) && eSt('pending'));
+  }
+  match /courierHrAdjustments/{adjId} {
+   allow read: if emVer() && (
+    scDl() || ceoHr() || finAdm()
+    || (isMyEmailId(ex().courierId) && eSt('approved'))
+   );
+   allow create: if emVer() && vid(adjId) && scDl()
+    && isValidCourierHrAdjustment(inc()) && docEx('couriers', inc().courierId)
+    && isMe(inc().submittedByUid) && s120(inc().submittedByName)
+    && iSt('pending_hr')
+    && (inc().hrDecisionNote + inc().hrReviewedByUid + inc().hrReviewedByName) == ''
+    && !('hrReviewedAt' in inc()) && frTs();
+   allow update: if emVer() && kpTs() && ceoHr()
+    && eSt('pending_hr') && iStI(['approved', 'rejected'])
+    && isMe(inc().hrReviewedByUid) && s120(inc().hrReviewedByName) && oS0(inc(), 'hrDecisionNote', 400)
+    && 'hrReviewedAt' in inc() && inc().hrReviewedAt == now()
+    && chg(['status', 'hrDecisionNote', 'hrReviewedByUid', 'hrReviewedByName', 'hrReviewedAt', 'updatedAt']);
+   allow delete: if siteOwn() || (emVer() && scDl() && isMe(ex().submittedByUid) && eSt('pending_hr'));
+  }
+  match /hrRepresentatives/{hrId} {
+   allow read: if ver() && (opsOwn() || isMyEmailId(hrId));
+   allow create, update: if opsOwn() && vid(hrId) && isValidHrRepresentative(inc()) && hrId == emailToId(inc().email)
+    && (resource == null ? (isMe(inc().addedBy) && frTs()) : (kpTs() && noChg(['email', 'addedBy', 'createdAt'])));
+   allow delete: if opsOwn();
+  }
+  match /groupOrders/{groupId} {
+   allow get: if ver();
+   allow list: if ver() && (isMe(ex().hostUid) || scSt());
+   allow create: if ver() && isValidGroupOrder(inc())
+    && vid(groupId) && inc().code == groupId && isMe(inc().hostUid)
+    && iSt('open') && inc().linkedOrderNumber == '' && frTs();
+   allow update: if ver() && (isMe(ex().hostUid) || scSt()) && kpTs()
+    && iStI(['open', 'locked', 'checked_out', 'cancelled'])
+    && chg(['title', 'departmentName', 'deliveryFeeEstimate', 'status', 'linkedOrderNumber', 'updatedAt']);
+   allow delete: if ownOf(ex().hostUid) || scSt();
+   match /items/{itemId} {
+    allow read: if vid(groupId) && ver() && docEx('groupOrders', groupId);
+    allow create: if vid(itemId) && vid(groupId) && ver() && docEx('groupOrders', groupId)
+     && docGet('groupOrders', groupId).status == 'open'
+     && isValidGroupOrderItem(inc(), groupId) && isMe(inc().memberUid) && frTs();
+    allow update: if vid(itemId) && ver() && docEx('groupOrders', groupId)
+     && docGet('groupOrders', groupId).status == 'open'
+     && (isMe(ex().memberUid) || isMe(docGet('groupOrders', groupId).hostUid))
+     && kpTs() && isInt(inc().quantity, 1, 50) && s0(inc().note, 200)
+     && chg(['quantity', 'note', 'updatedAt']);
+    allow delete: if vid(itemId) && ver() && docEx('groupOrders', groupId)
+     && (isMe(ex().memberUid) || isMe(docGet('groupOrders', groupId).hostUid) || scSt());
+   }
+  }
+  match /returnRequests/{requestId} {
+   allow read: if ver() && (
+    isMe(ex().customerId) || hA2('store_ops', 'users_hr') || isCs()
+    || (ex().merchantId is string && ex().merchantId.size() > 0 && isApprovedMerchantOwner(ex().merchantId))
+   );
+   allow create: if ver() && isValidReturnRequest(inc()) && vid(requestId) && meIncC()
+    && docEx('orders', inc().orderId) && isValidReturnOrderData(docGet('orders', inc().orderId), inc().refundAmount)
+    && stP() && (inc().supervisorNotes + inc().handledByName) == '' && frTs();
+   allow update: if scSt() && kpTs()
+    && iStI(['pending', 'under_review', 'approved', 'completed', 'rejected'])
+    && n0(inc().refundAmount, 1000000)
+    && chg(['status', 'supervisorNotes', 'handledByName', 'refundAmount', 'updatedAt']);
+   allow delete: if scSt() || (ownOf(ex().customerId) && eSt('pending'));
+  }
+  match /clinicDoctors/{doctorId} {
+   allow read: if resource == null || isApprovedDoc(ex()) || scCl() || (ver() && isMe(ex().submittedByUid));
+   allow create: if vid(doctorId) && ver() && isValidClinicDoctor(inc())
+    && isMe(inc().submittedByUid) && frTs()
+    && (scCl() || (stP() && !inc().active && (inc().rejectionReason + inc().approvedByName) == ''));
+   allow update: if kpTs()
+    && onlyDoc(inc())
+    && isStatus3(inc().status) && inc().active is bool
+    && oNum(inc(), 'checkupFeeEgp', 0, 50000) && oNum(inc(), 'consultationFeeEgp', 0, 50000) && oInt(inc(), 'sanadDiscountPercent', 0, 80) && (
+    (scCl() && noChg(['submittedByUid', 'createdAt']))
+    || (ver() && isMe(ex().submittedByUid) && eSt('rejected') && stP()
+     && !inc().active && (inc().rejectionReason + inc().approvedByName) == ''
+     && noChg(['submittedByUid', 'communityPartnerBadge', 'createdAt']))
+    || (ver() && isMe(ex().submittedByUid) && eSt('approved')
+     && noChg(['doctorName', 'specialty', 'status', 'active', 'submittedByUid', 'rejectionReason', 'approvedByName', 'communityPartnerBadge', 'createdAt']))
+   );
+   allow delete: if scCl();
+  }
+  match /clinicBookings/{bookingId} {
+   allow read: if ver() && (isMe(ex().patientId) || isMe(ex().doctorOwnerUid) || scA(''));
+   allow create: if vid(bookingId) && ver() && isValidClinicBooking(inc())
+    && docEx('clinicDoctors', inc().doctorId)
+    && isValidClinicDocForBooking(docGet('clinicDoctors', inc().doctorId), inc().doctorOwnerUid);
+   allow update: if ver() && isValidClinicBookingUpdate(inc()) && kpTs() && (
+    ((scCl() || (isMe(ex().doctorOwnerUid) && eStI(['pending', 'confirmed', 'completed'])))
+     && oNow('confirmedAt')
+     && chg(['status', 'statusNote', 'confirmedVisitDate', 'confirmedVisitTime', 'confirmedAt', 'queueNumber', 'doctorSeen', 'patientConfirmationSeen', 'cancellationReason', 'cancelledByRole', 'postVisitSummary', 'prescriptionText', 'followUpDate', 'updatedAt']))
+    || (isMe(ex().patientId) && eStI(['pending', 'confirmed']) && stC()
+     && (!('cancelledByRole' in inc()) || inc().cancelledByRole == 'patient')
+     && chg(['status', 'cancellationReason', 'cancelledByRole', 'doctorSeen', 'updatedAt']))
+    || (isMe(ex().patientId) && eStI(['confirmed', 'completed', 'cancelled'])
+     && inc().get('patientConfirmationSeen', true)
+     && chg(['patientConfirmationSeen', 'attendanceStatus', 'updatedAt']))
+    || (isMe(ex().patientId) && eStI(['pending', 'confirmed'])
+     && chg(['voiceNoteDataUrl', 'voiceNoteDurationSec', 'doctorSeen', 'updatedAt']))
+   );
+   allow delete: if scCl();
+  }
+  match /heroSlides/{slideId} {
+   allow read: if resource == null || ex().active || scSt();
+   allow create, update: if scSt() && vid(slideId) && isValidHeroSlide(inc())
+    && (resource == null ? (isMe(inc().createdByUid) && frTs()) : (kpTs() && noChg(['createdByUid', 'createdByName', 'createdAt'])));
+   allow delete: if scSt();
+  }
+  match /restaurantPromoSlides/{slideId} {
+   allow read: if resource == null || ex().active || scSt();
+   allow create, update: if scSt() && vid(slideId) && isValidRestaurantPromoSlide(inc())
+    && (resource == null ? (isMe(inc().createdByUid) && frTs()) : (kpTs() && noChg(['createdByUid', 'createdByName', 'createdAt'])));
+   allow delete: if scSt();
+  }
+  match /clinicChats/{chatId} {
+   allow read: if ver() && (resource == null || isMe(ex().patientId) || isMe(ex().doctorOwnerUid) || scCl());
+   allow create: if ver() && isValidClinicChat(inc())
+    && vid(chatId) && (isMe(inc().patientId) || isMe(inc().doctorOwnerUid)) && frTs()
+    && docEx('clinicDoctors', inc().doctorId)
+    && isValidClinicDocForBooking(docGet('clinicDoctors', inc().doctorId), inc().doctorOwnerUid);
+   allow update: if ver() && (isClinicChatMember(ex()) || scCl()) && kpTs()
+    && inc().lastMessageType in ['text', 'voice'] && inc().lastSenderRole in ['patient', 'doctor']
+    && chg(['lastMessageText', 'lastMessageType', 'lastSenderRole', 'unreadForDoctor', 'unreadForPatient', 'updatedAt']);
+   allow delete: if scCl();
+   match /messages/{messageId} {
+    allow read: if vid(chatId) && ver() && docEx('clinicChats', chatId)
+     && (isClinicChatMember(docGet('clinicChats', chatId)) || scCl());
+    allow create: if vid(chatId) && vid(messageId) && ver() && isValidClinicChatMessage(inc())
+     && inc().chatId == chatId && isMe(inc().senderUid) && cNow()
+     && docEx('clinicChats', chatId) && (
+      (isMe(docGet('clinicChats', chatId).patientId) && inc().senderRole == 'patient')
+      || ((isMe(docGet('clinicChats', chatId).doctorOwnerUid) || scCl()) && inc().senderRole == 'doctor')
+     );
+    allow delete: if vid(messageId) && scCl();
+   }
+  }
+  match /errandDeliveries/{errandId} {
+   allow read: if ver() && (
+    isMe(ex().customerId) || scA('')
+    || (isActiveCourier() && ex().assignedCourierId != '' && ex().assignedCourierId == myEmId())
+   );
+   allow create: if vid(errandId) && ver() && isValidErrandDelivery(inc());
+   allow update: if ver() && isValidErrandUpdate(inc()) && kpTs() && (
+    (hSc('sanad_delivery') && inc().finalCustomerFee >= inc().deliveryFeeBase
+     && chg(['status', 'deliveryFeeBase', 'appServiceFeeAmount', 'finalCustomerFee', 'assignedCourierId', 'assignedCourierName', 'assignedCourierPhone', 'assignedByUid', 'assignedByName', 'supervisorNote', 'cancellationReason', 'supervisorSeen', 'courierSeen', 'customerNotified', 'assignedAt', 'deliveredAt', 'updatedAt']))
+    || (isActiveCourier() && ex().assignedCourierId != '' && ex().assignedCourierId == myEmId() && (
+     (eStI(['assigned_to_courier', 'courier_accepted', 'in_transit'])
+      && iStI(['courier_accepted', 'in_transit', 'delivered'])
+      && chg(['status', 'courierSeen', 'customerNotified', 'courierAcceptedAt', 'deliveredAt', 'updatedAt']))
+     || (eSt('assigned_to_courier') && iSt('pending_review')
+      && (inc().assignedCourierId + inc().assignedCourierName + inc().assignedCourierPhone) == ''
+      && !inc().supervisorSeen
+      && chg(['status', 'assignedCourierId', 'assignedCourierName', 'assignedCourierPhone', 'supervisorSeen', 'courierSeen', 'supervisorNote', 'updatedAt']))
+    ))
+    || (meC() && eStI(['pending_review', 'assigned_to_courier']) && stC()
+     && !inc().supervisorSeen && chg(['status', 'cancellationReason', 'supervisorSeen', 'updatedAt']))
+    || cAck()
+   );
+   allow delete: if hSc('sanad_delivery');
+  }
+  match /carDrivers/{driverId} {
+   allow read: if ver() && (isMe(driverId) || (resource != null && isMe(ex().ownerUid)) || scCr());
+   allow create: if vid(driverId) && ver() && isMe(driverId) && isValidCarDriver(inc())
+    && isMe(inc().ownerUid) && stP() && !inc().active && !inc().isOnline
+    && (inc().rejectionReason + inc().approvedByUid + inc().approvedByName) == ''
+    && (inc().ratingSum + inc().ratingCount + inc().tripsCount) == 0 && frTs();
+   allow update: if ver() && kpTs() && isStatus4(inc().status) && b2(inc().active, inc().isOnline)
+    && ll(inc().lat, inc().lng) && (!inc().isOnline || isInsideMatrouhCoord(inc().lat, inc().lng)) && (
+    ((scCr() || rejResub(driverId))
+     && noChg(['ownerUid', 'email', 'lat', 'lng', 'ratingSum', 'ratingCount', 'tripsCount', 'lastLocationAt', 'createdAt']))
+    || (isMe(driverId) && isApprovedDoc(ex())
+     && inc().tripsCount >= ex().tripsCount && inc().tripsCount <= ex().tripsCount + 1
+     && chg(['isOnline', 'lat', 'lng', 'lastLocationAt', 'areaLabel', 'driverPhone', 'notes', 'tripsCount', 'updatedAt']))
+   );
+   allow delete: if scCr();
+  }
+  match /carMapPins/{driverId} {
+   allow read: if resource == null || ex().isOnline || (ver() && (isMe(driverId) || isMe(ex().driverUid))) || scCr();
+   allow create, update: if vid(driverId) && isValidCarMapPin(inc()) && inc().driverUid == driverId
+    && uNow() && ((okCarDrv() && isMe(driverId)) || scCr());
+   allow delete: if (ver() && isMe(driverId)) || scCr();
+  }
+  match /carRides/{rideId} {
+   allow read: if ver() && (
+    isMe(ex().customerId) || isMe(ex().driverId)
+    || (okCarDrv() && eSt('searching'))
+    || scCr() || isCs()
+   );
+   allow create: if vid(rideId) && ver() && isValidCarRide(inc());
+   allow update: if ver() && isValidCarRideUpdate(inc()) && kpTs() && (
+    (scCr() && chg(['status', 'cancellationReason', 'cancelledByRole', 'updatedAt']))
+    || (okCarDrv() && eSt('searching') && iSt('accepted')
+     && isMe(inc().driverId) && inc().acceptedAt == now()
+     && chg(['status', 'driverId', 'driverName', 'driverPhone', 'carBrandModel', 'carColor', 'plateNumber', 'driverLat', 'driverLng', 'acceptedAt', 'updatedAt']))
+    || (okCarDrv() && isMe(ex().driverId)
+     && eStI(['accepted', 'driver_arrived', 'in_progress'])
+     && iStI(['accepted', 'driver_arrived', 'in_progress', 'completed', 'cancelled'])
+     && chg(['status', 'driverLat', 'driverLng', 'arrivedAt', 'startedAt', 'completedAt', 'cancellationReason', 'cancelledByRole', 'updatedAt']))
+    || (meC() && eStI(['searching', 'accepted', 'driver_arrived'])
+     && stC() && inc().cancelledByRole == 'customer'
+     && chg(['status', 'cancellationReason', 'cancelledByRole', 'updatedAt']))
+    || cRate('completed')
+   );
+   allow delete: if scCr();
+  }
+  match /carIntercityRequests/{requestId} {
+   allow read: if ver() && (isMe(ex().customerId) || isMe(ex().assignedDriverId) || scA(''));
+   allow create: if vid(requestId) && ver() && isValidCarIntercityRequest(inc());
+   allow update: if ver() && kpTs() && (
+    (scCr() && isValidCarIntercityUpdate(inc())
+     && chg([
+      'status', 'liveTripStage', 'driverNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+      'assignedDriverId', 'assignedDriverName', 'assignedDriverPhone', 'assignedCarInfo',
+      'quotedByUid', 'quotedByName', 'supervisorNote', 'supervisorSeen', 'customerNotified',
+      'cancellationReason', 'cancelledByRole', 'cancelledFreeWithin24hPolicy',
+      'quotedAt', 'confirmedAt', 'onTheWayAt', 'arrivedPickupAt', 'startedAt', 'completedAt', 'cancelledAt', 'updatedAt'
+     ]))
+    || (meC() && eSt('quoted') && ex().customerTotalEgp > 0
+     && iSt('confirmed') && !inc().supervisorSeen && inc().customerNotified && inc().confirmedAt == now()
+     && chg(['status', 'supervisorSeen', 'customerNotified', 'confirmedAt', 'updatedAt']))
+    || (meC() && ex().get('liveTripStage', 'scheduled') == 'scheduled'
+     && (eStI(['pending_quote', 'quoted']) || (eSt('confirmed') && (ex().travelTimestampMs - now().toMillis()) >= 86400000))
+     && stC() && inc().cancelledByRole == 'customer' && inc().cancelledFreeWithin24hPolicy
+     && !inc().supervisorSeen && inc().customerNotified && inc().cancelledAt == now()
+     && chg(['status', 'cancellationReason', 'cancelledByRole', 'cancelledFreeWithin24hPolicy', 'supervisorSeen', 'customerNotified', 'cancelledAt', 'updatedAt']))
+    || cAck()
+    || (okCarDrv() && ex().assignedDriverId != '' && isMe(ex().assignedDriverId) && eSt('confirmed') && (
+     ('liveTripStage' in inc() && inc().liveTripStage in ['on_the_way', 'driver_arrived', 'in_progress', 'arrived']
+      && ((inc().liveTripStage != 'arrived' && iSt('confirmed'))
+       || (inc().liveTripStage == 'arrived' && iSt('completed') && inc().completedAt == now()))
+      && chg(['liveTripStage', 'status', 'onTheWayAt', 'arrivedPickupAt', 'startedAt', 'completedAt', 'driverLat', 'driverLng', 'driverLastLocationAt', 'customerNotified', 'updatedAt']))
+     || ('driverLat' in inc() && 'driverLng' in inc() && inc().driverLastLocationAt == now()
+      && chg(['driverLat', 'driverLng', 'driverLastLocationAt', 'updatedAt']))
+    ))
+   );
+   allow delete: if scCr();
+  }
+  match /roadsideProviders/{providerId} {
+   allow read: if ver() && (isMe(providerId) || (resource != null && isMe(ex().ownerUid)) || scRd());
+   allow create: if ver() && isValidRoadsideProvider(inc()) && vid(providerId)
+    && isMe(providerId) && isMe(inc().ownerUid) && stP() && !inc().active && !inc().isOnline
+    && (inc().rejectionReason + inc().approvedByUid + inc().approvedByName) == ''
+    && (inc().ratingSum + inc().ratingCount + inc().rescuesCount) == 0 && frTs();
+   allow update: if ver() && kpTs() && isStatus4(inc().status) && b2(inc().active, inc().isOnline)
+    && isInsideEgyptCoord(inc().lat, inc().lng) && (
+    ((scRd() || rejResub(providerId))
+     && noChg(['ownerUid', 'email', 'lat', 'lng', 'ratingSum', 'ratingCount', 'rescuesCount', 'lastLocationAt', 'createdAt']))
+    || (isMe(providerId) && isApprovedDoc(ex())
+     && inc().rescuesCount >= ex().rescuesCount && inc().rescuesCount <= ex().rescuesCount + 1
+     && chg(['isOnline', 'lat', 'lng', 'lastLocationAt', 'coverageArea', 'providerPhone', 'notes', 'rescuesCount', 'updatedAt']))
+   );
+   allow delete: if scRd();
+  }
+  match /roadsideMapPins/{providerId} {
+   allow read: if resource == null || ex().isOnline || (ver() && (isMe(providerId) || isMe(ex().providerUid))) || scRd();
+   allow create, update: if vid(providerId) && isValidRoadsideMapPin(inc()) && inc().providerUid == providerId
+    && uNow() && ((okPrt('roadsideProviders') && isMe(providerId)) || scRd());
+   allow delete: if (ver() && isMe(providerId)) || scRd();
+  }
+  match /roadsideRequests/{requestId} {
+   allow read: if ver() && (isMe(ex().customerId) || isMe(ex().assignedProviderId) || scA(''));
+   allow create: if vid(requestId) && ver() && isValidRoadsideRequest(inc());
+   allow update: if ver() && kpTs() && (
+    (scRd() && isValidRoadsideUpdate(inc())
+     && chg([
+      'status', 'providerNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+      'assignedProviderId', 'assignedProviderName', 'assignedProviderPhone', 'assignedUnitInfo',
+      'providerLat', 'providerLng', 'dispatchedByUid', 'dispatchedByName', 'supervisorNote',
+      'supervisorSeen', 'providerSeen', 'customerNotified', 'cancellationReason', 'cancelledByRole',
+      'quotedAt', 'dispatchedAt', 'arrivedAt', 'workingAt', 'completedAt', 'cancelledAt', 'updatedAt'
+     ]))
+    || (okPrt('roadsideProviders') && ex().assignedProviderId != '' && isMe(ex().assignedProviderId)
+     && eStI(['dispatched', 'arrived', 'working'])
+     && iStI(['dispatched', 'arrived', 'working', 'completed'])
+     && ll(inc().providerLat, inc().providerLng) && b2(inc().providerSeen, inc().customerNotified)
+     && chg(['status', 'providerLat', 'providerLng', 'providerSeen', 'customerNotified', 'arrivedAt', 'workingAt', 'completedAt', 'updatedAt']))
+    || (meC() && eSt('quoted') && ex().customerTotalEgp > 0
+     && iSt('dispatched') && !inc().supervisorSeen && !inc().providerSeen && inc().customerNotified && inc().dispatchedAt == now()
+     && chg(['status', 'supervisorSeen', 'providerSeen', 'customerNotified', 'dispatchedAt', 'updatedAt']))
+    || cCancR(['pending_dispatch', 'quoted', 'dispatched'])
+    || cRate('completed')
+    || cAck()
+   );
+   allow delete: if scRd();
+  }
+  match /craftsmanProviders/{providerId} {
+   allow read: if ver() && (isMe(providerId) || (resource != null && isMe(ex().ownerUid)) || scCf());
+   allow create: if ver() && isValidCraftsmanProvider(inc()) && vid(providerId)
+    && isMe(providerId) && isMe(inc().ownerUid) && stP() && !inc().active && !inc().isAvailable
+    && (inc().rejectionReason + inc().approvedByUid + inc().approvedByName) == ''
+    && (inc().ratingSum + inc().ratingCount + inc().jobsCount) == 0 && frTs();
+   allow update: if ver() && kpTs() && isStatus4(inc().status) && b2(inc().active, inc().isAvailable) && (
+    ((scCf() || (isMe(providerId) && eSt('rejected') && stP() && !inc().active && !inc().isAvailable && (inc().rejectionReason + inc().approvedByUid + inc().approvedByName) == ''))
+     && noChg(['ownerUid', 'email', 'ratingSum', 'ratingCount', 'jobsCount', 'createdAt']))
+    || (isMe(providerId) && isApprovedDoc(ex())
+     && inc().jobsCount >= ex().jobsCount && inc().jobsCount <= ex().jobsCount + 1
+     && chg(['isAvailable', 'skillsSummary', 'coverageArea', 'craftsmanPhone', 'yearsExperience', 'notes', 'jobsCount', 'updatedAt']))
+   );
+   allow delete: if scCf();
+  }
+  match /craftsmanDirectory/{providerId} {
+   allow read: if resource == null || ex().active || (ver() && (isMe(providerId) || isMe(ex().craftsmanUid))) || scCf();
+   allow create, update: if vid(providerId) && isValidCraftsmanDirectoryCard(inc()) && inc().craftsmanUid == providerId
+    && uNow() && ((okPrt('craftsmanProviders') && isMe(providerId)) || scCf());
+   allow delete: if (ver() && isMe(providerId)) || scCf();
+  }
+  match /craftsmanRequests/{requestId} {
+   allow read: if ver() && (isMe(ex().customerId) || isMe(ex().assignedCraftsmanId) || scA(''));
+   allow create: if vid(requestId) && ver() && isValidCraftsmanRequest(inc());
+   allow update: if ver() && kpTs() && (
+    (scCf() && isValidCraftsmanUpdate(inc())
+     && chg([
+      'status', 'craftsmanNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+      'assignedCraftsmanId', 'assignedCraftsmanName', 'assignedCraftsmanPhone', 'assignedCraftsmanTradeLabel',
+      'handledByUid', 'handledByName', 'supervisorNote', 'supervisorSeen', 'craftsmanSeen', 'customerNotified',
+      'cancellationReason', 'cancelledByRole', 'quotedAt', 'assignedAt', 'onTheWayAt', 'workingAt', 'completedAt', 'cancelledAt', 'updatedAt'
+     ]))
+    || (okPrt('craftsmanProviders') && ex().assignedCraftsmanId != '' && isMe(ex().assignedCraftsmanId)
+     && eStI(['assigned', 'on_the_way', 'working'])
+     && iStI(['assigned', 'on_the_way', 'working', 'completed'])
+     && b2(inc().craftsmanSeen, inc().customerNotified)
+     && chg(['status', 'craftsmanSeen', 'customerNotified', 'onTheWayAt', 'workingAt', 'completedAt', 'updatedAt']))
+    || (meC() && eSt('quoted') && ex().customerTotalEgp > 0
+     && iSt('assigned') && !inc().supervisorSeen && !inc().craftsmanSeen && inc().customerNotified && inc().assignedAt == now()
+     && chg(['status', 'supervisorSeen', 'craftsmanSeen', 'customerNotified', 'assignedAt', 'updatedAt']))
+    || cCancR(['pending_review', 'quoted', 'assigned', 'on_the_way'])
+    || cRate('completed')
+    || cAck()
+   );
+   allow delete: if scCf();
+  }
+  match /referralCodes/{code} {
+   allow get: if code.matches('^SND[A-Z0-9]{6}$') && ver();
+   allow list: if scHr();
+   allow create: if vid(code) && code.matches('^SND[A-Z0-9]{6}$') && ver()
+    && isValidReferralCode(inc()) && inc().code == code && isMe(inc().ownerUid) && cNow();
+   allow update: if false;
+   allow delete: if siteOwn();
+  }
+  match /referralClaims/{claimantUid} {
+   allow read: if ver() && (isMe(claimantUid) || (resource != null && (isMe(ex().claimantUid) || isMe(ex().referrerUid))) || scHr());
+   allow create: if vid(claimantUid) && isMe(claimantUid) && ver()
+    && isValidReferralClaim(inc()) && isMe(inc().claimantUid) && inc().referrerUid != uid()
+    && docEx('referralCodes', inc().referralCode)
+    && docGet('referralCodes', inc().referralCode).ownerUid == inc().referrerUid
+    && cNow();
+   allow update: if false;
+   allow delete: if siteOwn();
+  }
+  match /occasionRequests/{requestId} {
+   allow read: if ver() && (isMe(ex().customerId) || scA(''));
+   allow create: if vid(requestId) && ver() && isValidOccasionRequest(inc()) && empPayOk();
+   allow update: if ver() && isValidOccasionUpdate(inc()) && kpTs() && (
+    (scOc() && chg(['status', 'finalPriceEgp', 'supervisorNote', 'handledByName', 'updatedAt']))
+    || (meC() && eSt('quoted') && ex().finalPriceEgp > 0 && iSt('confirmed') && chgSt())
+    || cCanc(['pending_review', 'quoted'])
+    || cRate('delivered')
+   );
+   allow delete: if scOc();
+  }
+  match /occasionShops/{shopId} {
+   allow read: if resource == null || isApprovedDoc(ex()) || (ver() && (isMe(ex().ownerUid) || scOc()));
+   allow create: if ver() && isValidOccasionShop(inc()) && vid(shopId) && frTs()
+    && (scOc() || (isMe(inc().ownerUid) && stP() && !inc().active && (inc().rejectionReason + inc().approvedByName) == ''));
+   allow update: if ver() && kpTs() && isStatus3(inc().status) && inc().active is bool && s0(inc().logoUrl, 100000) && (
+    (scOc() && noChg(['ownerUid', 'ownerName', 'createdAt']))
+    || (isMe(ex().ownerUid) && chg(['shopName', 'specialty', 'shopPhone', 'address', 'description', 'logoUrl', 'updatedAt']))
+   );
+   allow delete: if scOc();
+  }
+  match /occasionProducts/{productId} {
+   allow read: if resource == null || ex().active || (ver() && (isMe(ex().ownerUid) || scOc()));
+   allow create: if ver() && isValidOccasionProduct(inc()) && vid(productId) && docEx('occasionShops', inc().shopId) && frTs()
+    && (scOc() || (isMe(inc().ownerUid) && isMe(docGet('occasionShops', inc().shopId).ownerUid) && isApprovedDoc(docGet('occasionShops', inc().shopId))));
+   allow update: if ver() && kpTs() && isNum(inc().priceEgp, 1, 200000) && s0(inc().imageUrl, 100000) && inc().active is bool
+    && (scOc() || isMe(ex().ownerUid)) && noChg(['shopId', 'ownerUid', 'createdAt']);
+   allow delete: if ver() && (scOc() || isMe(ex().ownerUid));
+  }
+  match /movingProviders/{providerId} {
+   allow read: if resource == null || isApprovedDoc(ex()) || (ver() && (isMe(ex().ownerUid) || scMv()));
+   allow create: if ver() && isValidMovingProvider(inc()) && vid(providerId) && frTs()
+    && (scMv() || (isMe(inc().ownerUid) && stP() && !inc().active && (inc().rejectionReason + inc().approvedByName) == ''));
+   allow update: if ver() && kpTs() && isStatus3(inc().status) && inc().active is bool && (
+    (scMv() && noChg(['ownerUid', 'ownerName', 'createdAt']))
+    || (isMe(ex().ownerUid) && noChg(['ownerUid', 'ownerName', 'status', 'active', 'rejectionReason', 'approvedByName', 'createdAt']))
+   );
+   allow delete: if scMv();
+  }
+  match /movingRequests/{requestId} {
+   allow read: if ver() && (isMe(ex().customerId) || scA(''));
+   allow create: if ver() && isValidMovingRequest(inc())
+    && vid(requestId) && meIncC() && iSt('pending_review')
+    && inc().finalPriceEgp == 0 && inc().customerRating == 0 && empPayOk() && frTs()
+    && (inc().assignedTeamName + inc().supervisorNote + inc().handledByName + inc().customerRatingNote) == '';
+   allow update: if ver() && kpTs()
+    && iStI(['pending_review', 'quoted', 'confirmed', 'in_progress', 'completed', 'cancelled'])
+    && n0(inc().finalPriceEgp, 250000) && cRat(inc()) && (
+     (scMv() && chg(['status', 'finalPriceEgp', 'assignedTeamName', 'supervisorNote', 'handledByName', 'updatedAt']))
+     || (meC() && eSt('quoted') && ex().finalPriceEgp > 0 && iSt('confirmed') && chgSt())
+     || cCanc(['pending_review', 'quoted'])
+     || cRate('completed')
+    );
+   allow delete: if scMv();
+  }
+  match /waterTankerPricing/{configId} {
+   allow get, list: if true;
+   allow create, update: if vid(configId) && scWt() && isValidWaterPricing(inc()) && uNow();
+   allow delete: if scWt();
+  }
+  match /waterTankerDrivers/{driverId} {
+   allow read: if ver() && ((resource == null && isMe(driverId)) || (resource != null && isMe(ex().ownerUid)) || scWt());
+   allow create: if ver() && isValidWaterDriver(inc()) && vid(driverId) && frTs()
+    && (scWt() || (isMe(driverId) && isMe(inc().ownerUid) && stP()
+    && !inc().active && !inc().available && (inc().rejectionReason + inc().approvedByName) == ''));
+   allow update: if ver() && kpTs() && isStatus3(inc().status) && b2(inc().active, inc().available) && (
+    (scWt() && noChg(['ownerUid', 'createdAt']))
+    || (isMe(ex().ownerUid) && noChg(['ownerUid', 'available', 'status', 'active', 'rejectionReason', 'approvedByName', 'createdAt']))
+    || (isMe(ex().ownerUid) && isApprovedDoc(ex()) && chg(['available', 'updatedAt']))
+   );
+   allow delete: if scWt();
+  }
+  match /waterTankerRequests/{requestId} {
+   allow read: if ver() && (
+    isMe(ex().customerId) || scA('')
+    || (okPrt('waterTankerDrivers') && (
+     isMe(ex().assignedDriverUid)
+     || (eSt('dispatched_to_drivers') && (ex().targetDriverUid == '' || isMe(ex().targetDriverUid)))
+    ))
+   );
+   allow create: if ver() && isValidWaterRequest(inc())
+    && vid(requestId) && meIncC() && iSt('pending_supervisor') && inc().finalPriceEgp == 0
+    && (inc().targetDriverUid + inc().assignedDriverUid + inc().assignedDriverName
+    + inc().assignedDriverPhone + inc().assignedTruckPlate + inc().supervisorNote
+    + inc().handledByName + inc().customerRatingNote) == ''
+    && inc().customerRating == 0 && empPayOk()
+    && !inc().keys().hasAny(['driverLat', 'driverLng', 'driverLastLocationAt', 'proximityAlertTriggeredAt', 'proximityAlertDistanceMeters'])
+    && frTs();
+   allow update: if ver() && kpTs() && (
+    (scWt() && isValidWaterUpdate(inc())
+     && chg([
+      'status', 'finalPriceEgp', 'appCommissionPercent', 'appFeeEgp', 'driverNetEgp',
+      'targetDriverUid', 'assignedDriverUid', 'assignedDriverName',
+      'assignedDriverPhone', 'assignedTruckPlate', 'supervisorNote', 'handledByName', 'updatedAt'
+     ]))
+    || (okPrt('waterTankerDrivers') && (
+     (eSt('dispatched_to_drivers') && ex().finalPriceEgp > 0 && ex().assignedDriverUid == ''
+      && (ex().targetDriverUid == '' || isMe(ex().targetDriverUid))
+      && iSt('driver_accepted') && isMe(inc().assignedDriverUid)
+      && chg(['status', 'assignedDriverUid', 'assignedDriverName', 'assignedDriverPhone', 'assignedTruckPlate', 'updatedAt']))
+     || (isMe(ex().assignedDriverUid) && eStI(['driver_accepted', 'on_the_way'])
+      && (inc().status == ex().status || (eSt('driver_accepted') && iSt('on_the_way')) || iSt('completed'))
+      && oNum(inc(), 'driverLat', -90, 90) && oNum(inc(), 'driverLng', -180, 180)
+      && chg(['status', 'driverLat', 'driverLng', 'driverLastLocationAt', 'proximityAlertTriggeredAt', 'proximityAlertDistanceMeters', 'updatedAt']))
+    ))
+    || (meC() && eStI(['pending_supervisor', 'dispatched_to_drivers', 'driver_accepted', 'on_the_way'])
+     && oInt(inc(), 'proximityAlertMeters', 0, 5000) && chg(['proximityAlertMeters', 'updatedAt']))
+    || cCanc(['pending_supervisor', 'dispatched_to_drivers'])
+    || cRate('completed')
+   );
+   allow delete: if scWt();
+  }
+  match /carSaleListings/{listingId} {
+   allow read: if eStI(['approved', 'reserved'])
+    || (ver() && isMe(ex().sellerId)) || scA('');
+   allow create: if ver() && isValidCarSaleListing(inc())
+    && vid(listingId) && isMe(inc().sellerId) && iSt('pending_review') && emp3() && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_review', 'approved', 'reserved', 'sold', 'rejected', 'withdrawn']) && (
+     (scCs() && chgS3())
+     || (isMe(ex().sellerId) && eStI(['pending_review', 'approved']) && iSt('withdrawn') && chgSt())
+    );
+   allow delete: if scCs();
+  }
+  match /carSaleInquiries/{inquiryId} {
+   allow read: if ver() && (isMe(ex().buyerId) || scA(''));
+   allow create: if ver() && isValidCarSaleInquiry(inc())
+    && vid(inquiryId) && isMe(inc().buyerId) && inc().sellerId != uid()
+    && iSt('pending_supervisor') && emp2()
+    && docEx('carSaleListings', inc().listingId)
+    && docGet('carSaleListings', inc().listingId).status in ['approved', 'reserved']
+    && docGet('carSaleListings', inc().listingId).sellerId == inc().sellerId
+    && docGet('carSaleListings', inc().listingId).priceEgp == inc().carPriceEgp
+    && docGet('carSaleListings', inc().listingId).commissionEgp == inc().commissionEgp
+    && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_supervisor', 'supervisor_contacting', 'inspection_scheduled', 'deal_closed', 'cancelled']) && (
+     (scCs() && chgS2())
+     || (isMe(ex().buyerId) && eStI(['pending_supervisor', 'supervisor_contacting']) && stC() && chgSt())
+    );
+   allow delete: if scCs();
+  }
+  match /lostFoundReports/{reportId} {
+   allow read: if eStI(['active', 'returned']) || (ver() && (isMe(ex().authorId) || scLf()));
+   allow create: if ver() && isValidLostFoundReport(inc())
+    && vid(reportId) && isMe(inc().authorId) && iSt('active')
+    && (inc().returnedNote + inc().supervisorNote) == '' && frTs();
+   allow update: if ver() && kpTs() && iStI(['active', 'returned', 'closed']) && (
+     (scLf() && chg(['status', 'returnedNote', 'supervisorNote', 'updatedAt']))
+     || (isMe(ex().authorId) && eSt('active') && iStI(['returned', 'closed']) && chg(['status', 'returnedNote', 'updatedAt']))
+    );
+   allow delete: if ver() && (isMe(ex().authorId) || scLf());
+  }
+  match /lostFoundClaims/{claimId} {
+   allow read: if ver() && (isMe(ex().claimantId) || isMe(ex().reportAuthorId) || scLf());
+   allow create: if ver() && isValidLostFoundClaim(inc())
+    && vid(claimId) && isMe(inc().claimantId) && inc().reportAuthorId != uid()
+    && stP() && inc().authorResponseNote == ''
+    && docEx('lostFoundReports', inc().reportId)
+    && isMatchingActiveLostFound(docGet('lostFoundReports', inc().reportId), inc()) && frTs();
+   allow update: if ver() && kpTs() && iStI(['pending', 'contacted', 'handed_over', 'declined']) && (
+     ((isMe(ex().reportAuthorId) || scLf()) && chg(['status', 'authorResponseNote', 'updatedAt']))
+     || (isMe(ex().claimantId) && eSt('pending') && iSt('declined') && chgSt())
+    );
+   allow delete: if scLf();
+  }
+  match /staffLeaveRequests/{leaveId} {
+   allow read: if ver() && (
+    siteOwn() || isMe(ex().staffUid) || isMyEmailId(ex().staffDocId)
+    || (ex().approverTarget == 'internal_hr' && isSupRoles(['ceo', 'internal_hr']))
+   );
+   allow create: if isValidStaffLeaveRequest(inc()) && vid(leaveId)
+    && hasSupDoc() && isActiveSupDoc(supDoc())
+    && isMe(inc().staffUid) && isMyEmailId(inc().staffDocId)
+    && inc().staffRole == staffRole(supDoc()) && stP()
+    && (inc().decisionNote + inc().reviewedByUid + inc().reviewedByName) == ''
+    && !('reviewedAt' in inc())
+    && inc().approverTarget == (inc().staffRole in ['scoped', 'customer_service'] ? 'internal_hr' : 'owner')
+    && frTs();
+   allow update: if hasEm() && kpTs() && eSt('pending')
+    && iStI(['approved', 'rejected']) && isMe(inc().reviewedByUid)
+    && 'reviewedAt' in inc() && inc().reviewedAt == now()
+    && chg(['status', 'decisionNote', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt'])
+    && (
+     (ex().approverTarget == 'owner' && siteOwn())
+     || (ex().approverTarget == 'internal_hr' && ceoHr() && !isMe(ex().staffUid))
+    );
+   allow delete: if siteOwn() || (ver() && isMe(ex().staffUid) && eSt('pending'));
+  }
+  match /staffHrActions/{actionId} {
+   allow read: if hasEm() && (ceoHr() || isMyEmailId(ex().staffDocId));
+   allow create: if vid(actionId) && ceoHr() && isValidStaffHrAction(inc()) && isMe(inc().createdByUid) && frTs();
+   allow delete: if ceoHr();
+  }
+  match /financialEntries/{entryId} {
+   allow read: if finAdm();
+   allow create, update: if finAdm() && vid(entryId) && isValidFinancialEntry(inc())
+    && (resource == null ? (isMe(inc().recordedByUid) && frTs()) : (kpTs() && noChg(['recordedByUid', 'createdAt'])));
+   allow delete: if finAdm();
+  }
+  match /apartmentListings/{listingId} {
+   allow read: if eStI(['approved', 'rented']) || (ver() && isMe(ex().ownerId)) || scA('');
+   allow create: if ver() && isValidAptListing(inc())
+    && vid(listingId) && isMe(inc().ownerId) && stP() && emp3() && frTs();
+   allow update: if ver() && kpTs() && iStI(['pending', 'approved', 'rejected', 'rented']) && (
+     (scAp() && chgS3())
+     || (isMe(ex().ownerId) && eStI(['approved', 'rented']) && iStI(['approved', 'rented']) && chgSt())
+    );
+   allow delete: if ver() && (scAp() || (isMe(ex().ownerId) && eStI(['pending', 'rejected'])));
+  }
+  match /apartmentContacts/{listingId} {
+   allow read: if ver() && (isMe(ex().ownerId) || scAp());
+   allow create: if vid(listingId) && ver()
+    && only(inc(), ['listingId', 'ownerId', 'ownerName', 'ownerPhone', 'createdAt', 'updatedAt'])
+    && inc().listingId == listingId && isMe(inc().ownerId) && s120(inc().ownerName) && ph8(inc().ownerPhone) && frTs();
+   allow update: if ver() && isMe(ex().ownerId) && kpTs()
+    && chg(['ownerName', 'ownerPhone', 'updatedAt']) && s120(inc().ownerName) && ph8(inc().ownerPhone);
+   allow delete: if ver() && (isMe(ex().ownerId) || scAp());
+  }
+  match /apartmentBookings/{bookingId} {
+   allow read: if ver() && (isMe(ex().renterId) || scA(''));
+   allow create: if ver() && isValidAptBooking(inc())
+    && vid(bookingId) && isMe(inc().renterId) && inc().ownerId != uid()
+    && stP() && emp2()
+    && docEx('apartmentListings', inc().listingId)
+    && isMatchingApprovedApt(docGet('apartmentListings', inc().listingId), inc()) && frTs();
+   allow update: if ver() && kpTs()
+    && isAptBkSt(inc().status) && (
+     (scAp() && chgS2())
+     || (isMe(ex().renterId) && eStI(['pending', 'contacting_owner']) && stC() && chgSt())
+    );
+   allow delete: if scAp();
+  }
+  match /homeCareRequests/{requestId} {
+   allow read: if ver() && (
+    isMe(ex().customerId)
+    || (('assignedNurseUid' in ex()) && ex().assignedNurseUid != '' && isMe(ex().assignedNurseUid))
+    || scA('')
+   );
+   allow create: if ver() && isValidHomeCare(inc())
+    && vid(requestId) && meIncC() && iSt('pending_review')
+    && inc().customerRating == 0 && oEmp('assignedNurseUid')
+    && (inc().assignedNurseName + inc().assignedNursePhone + inc().supervisorNote + inc().handledByName + inc().customerRatingNote) == ''
+    && empPayOk() && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_review', 'assigned', 'on_the_way', 'arrived', 'completed', 'cancelled'])
+    && isNum(inc().nurseNetPriceEgp, 20, 50000) && inc().appFeePercent == 5
+    && inc().customerTotalEgp == inc().nurseNetPriceEgp + inc().appFeeAmountEgp && (
+    (hSc('sanad_home_care') && chg([
+     'status', 'nurseNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+     'assignedNurseUid', 'assignedNurseName', 'assignedNursePhone', 'supervisorNote', 'handledByName', 'updatedAt'
+    ]))
+    || (('assignedNurseUid' in ex()) && isMe(ex().assignedNurseUid)
+     && eStI(['assigned', 'on_the_way', 'arrived'])
+     && iStI(['on_the_way', 'arrived', 'completed']) && chgSt())
+    || cCanc(['pending_review', 'assigned'])
+    || cRate('completed')
+   );
+   allow delete: if hSc('sanad_home_care');
+  }
+  match /cleaningRequests/{requestId} {
+   allow read: if ver() && (
+    isMe(ex().customerId)
+    || (('assignedProviderUid' in ex()) && ex().assignedProviderUid != '' && isMe(ex().assignedProviderUid))
+    || scA('')
+   );
+   allow create: if ver() && isValidCleaning(inc())
+    && vid(requestId) && meIncC() && iSt('pending_review')
+    && inc().settlementStatus == 'unsettled' && inc().completionPhotoUrls.size() == 0
+    && inc().customerRating == 0 && oEmp('assignedProviderUid')
+    && (inc().assignedTeamName + inc().assignedTeamPhone + inc().supervisorNote + inc().handledByName + inc().customerRatingNote) == ''
+    && empPayOk() && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_review', 'confirmed', 'on_the_way', 'arrived', 'in_progress', 'completed', 'cancelled'])
+    && isNum(inc().providerNetPriceEgp, 50, 100000) && inc().appFeePercent == 10
+    && inc().customerTotalEgp == inc().providerNetPriceEgp + inc().appFeeAmountEgp
+    && inc().completionPhotoUrls is list && (inc().completionPhotoUrls.size() == 0 || isValidPhotos(inc().completionPhotoUrls, 4))
+    && inc().settlementStatus in ['unsettled', 'settled'] && (
+    (hSc('sanad_cleaning') && chg([
+     'status', 'providerNetPriceEgp', 'appFeePercent', 'appFeeAmountEgp', 'customerTotalEgp',
+     'assignedProviderUid', 'assignedTeamName', 'assignedTeamPhone', 'completionPhotoUrls', 'settlementStatus',
+     'supervisorNote', 'handledByName', 'updatedAt'
+    ]))
+    || (('assignedProviderUid' in ex()) && isMe(ex().assignedProviderUid)
+     && eStI(['confirmed', 'on_the_way', 'arrived', 'in_progress'])
+     && iStI(['on_the_way', 'arrived', 'in_progress', 'completed'])
+     && chg(['status', 'completionPhotoUrls', 'updatedAt']))
+    || cCanc(['pending_review', 'confirmed'])
+    || cRate('completed')
+   );
+   allow delete: if hSc('sanad_cleaning');
+  }
+  match /cleaningPricing/{configId} {
+   allow get, list: if true;
+   allow create, update: if vid(configId) && hSc('sanad_cleaning') && isValidCleaningPricing(inc()) && uNow();
+   allow delete: if hSc('sanad_cleaning');
+  }
+  match /laundryPricing/{configId} {
+   allow get, list: if true;
+   allow create, update: if vid(configId) && hSc('sanad_laundry') && isValidLaundryPricing(inc()) && uNow();
+   allow delete: if hSc('sanad_laundry');
+  }
+  match /laundryRequests/{requestId} {
+   allow read: if ver() && (
+    isMe(ex().customerId)
+    || (('assignedProviderUid' in ex()) && ex().assignedProviderUid != '' && isMe(ex().assignedProviderUid))
+    || scA('')
+   );
+   allow create: if ver() && isValidLaundryRequest(inc())
+    && vid(requestId) && meIncC() && iSt('pending_review')
+    && inc().customerRating == 0 && inc().pickupCourierName == '' && inc().returnCourierName == ''
+    && oEmp('assignedProviderUid') && oEmp('assignedProviderName') && oEmp('assignedProviderPhone')
+    && emp2() && empPayOk() && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_review', 'pickup_dispatched', 'washing', 'ready_for_return', 'return_dispatched', 'completed', 'cancelled'])
+    && inc().itemsSubtotalEgp is number && inc().itemsSubtotalEgp >= 1 && inc().itemsSubtotalEgp <= 200000
+    && inc().customerTotalEgp == inc().itemsSubtotalEgp + inc().expressFeeEgp + inc().deliveryFeeEgp
+    && oIdK(inc(), 'assignedProviderUid') && oS0(inc(), 'assignedProviderName', 120) && oS0(inc(), 'assignedProviderPhone', 25) && (
+    (hSc('sanad_laundry') && chg([
+     'status', 'pickupCourierName', 'pickupCourierPhone', 'returnCourierName', 'returnCourierPhone',
+     'assignedProviderUid', 'assignedProviderName', 'assignedProviderPhone',
+     'itemsSubtotalEgp', 'expressFeeEgp', 'deliveryFeeEgp', 'customerTotalEgp',
+     'supervisorNote', 'handledByName', 'updatedAt'
+    ]))
+    || (('assignedProviderUid' in ex()) && ex().assignedProviderUid != '' && isMe(ex().assignedProviderUid)
+     && eStI(['pending_review', 'pickup_dispatched', 'washing'])
+     && iStI(['washing', 'ready_for_return'])
+     && chg(['status', 'updatedAt']))
+    || cCanc(['pending_review'])
+    || cRate('completed')
+   );
+   allow delete: if hSc('sanad_laundry');
+  }
+  match /apartmentWantedRequests/{requestId} {
+   allow read: if eStI(['approved', 'matched', 'fulfilled']) || (ver() && isMe(ex().requesterId)) || scA('');
+   allow create: if ver() && isValidAptWanted(inc())
+    && vid(requestId) && isMe(inc().requesterId) && stP() && emp3() && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending', 'approved', 'matched', 'fulfilled', 'rejected']) && scAp() && chgS3();
+   allow delete: if ver() && (scAp() || (isMe(ex().requesterId) && eStI(['pending', 'rejected'])));
+  }
+  match /apartmentWantedOffers/{offerId} {
+   allow read: if ver() && (isMe(ex().ownerId) || scSvc('sanad_apartments'));
+   allow create: if ver() && isValidAptOffer(inc())
+    && vid(offerId) && isMe(inc().ownerId) && inc().requesterId != uid()
+    && iSt('pending_supervisor') && emp2()
+    && docEx('apartmentWantedRequests', inc().wantedRequestId)
+    && docGet('apartmentWantedRequests', inc().wantedRequestId).status in ['approved', 'matched']
+    && docGet('apartmentWantedRequests', inc().wantedRequestId).requesterId == inc().requesterId && frTs();
+   allow update: if ver() && kpTs()
+    && iStI(['pending_supervisor', 'contacting_parties', 'agreed', 'declined']) && (
+     (scAp() && chgS2())
+     || (isMe(ex().ownerId) && eSt('pending_supervisor') && iSt('declined') && chgSt())
+    );
+   allow delete: if scAp();
+  }
+  match /homeCarePricing/{configId} {
+   allow get, list: if true;
+   allow create, update: if vid(configId) && hSc('sanad_home_care') && isValidHomeCarePricing(inc()) && uNow();
+   allow delete: if hSc('sanad_home_care');
+  }
+  function matchAptBkAfter(bookingId, s) {
+   return existsAfter(/databases/$(database)/documents/apartmentBookings/$(bookingId))
+    && getAfter(/databases/$(database)/documents/apartmentBookings/$(bookingId)).data.renterId == request.auth.uid
+    && getAfter(/databases/$(database)/documents/apartmentBookings/$(bookingId)).data.ownerId == s.ownerId;
+  }
+  function okPrvCr(id) {
+   return vid(id) && isMe(inc().uid) && stP()
+    && (inc().rejectionReason + inc().reviewedByName) == '' && frTs();
+  }
+  function okPrvUp(sc) {
+   return kpTs() && isStatus4(inc().status) && inc().available is bool && (
+    (isMe(ex().uid) && noChg(['uid', 'status', 'rejectionReason', 'reviewedByName', 'createdAt']))
+    || (hSc(sc) && chg(['status', 'rejectionReason', 'reviewedByName', 'available', 'updatedAt']))
+   );
+  }
+  match /apartmentBookingSummaries/{bookingId} {
+   allow read: if (ver() && (isMe(ex().ownerId) || isMe(ex().renterId))) || scA('');
+   allow create: if ver() && isValidAptOwnerSummary(inc())
+    && vid(bookingId) && isMe(inc().renterId) && inc().ownerId != uid()
+    && stP() && inc().supervisorNote == ''
+    && matchAptBkAfter(bookingId, inc()) && frTs();
+   allow update: if ver() && kpTs()
+    && isAptBkSt(inc().status) && (
+     (scAp() && chg(['status', 'supervisorNote', 'updatedAt']))
+     || (isMe(ex().renterId) && eStI(['pending', 'contacting_owner']) && stC() && chgSt())
+    );
+   allow delete: if scAp();
+  }
+  match /homeCareNurses/{providerId} {
+   allow read: if (ver() && isMe(ex().uid)) || scA('');
+   allow create: if ver() && isValidHomeCareNurse(inc()) && okPrvCr(providerId);
+   allow update: if ver() && okPrvUp('sanad_home_care');
+   allow delete: if ver() && (hSc('sanad_home_care') || (isMe(ex().uid) && eStI(['pending', 'rejected'])));
+  }
+  match /cleaningProviders/{providerId} {
+   allow read: if (ver() && isMe(ex().uid)) || scA('');
+   allow create: if ver() && isValidCleaningProvider(inc()) && okPrvCr(providerId);
+   allow update: if ver() && okPrvUp('sanad_cleaning');
+   allow delete: if ver() && (hSc('sanad_cleaning') || (isMe(ex().uid) && eStI(['pending', 'rejected'])));
+  }
+  match /laundryProviders/{providerId} {
+   allow read: if (ver() && isMe(ex().uid)) || scA('');
+   allow create: if ver() && isValidLaundryProvider(inc()) && okPrvCr(providerId);
+   allow update: if ver() && okPrvUp('sanad_laundry');
+   allow delete: if ver() && (hSc('sanad_laundry') || (isMe(ex().uid) && eStI(['pending', 'rejected'])));
+  }
+  match /apartmentCalendarBlocks/{blockId} {
+   allow get, list: if true;
+   allow create: if ver() && isValidAptCalendarBlock(inc()) && vid(blockId) && frTs() && (
+    (stP() && isMe(inc().renterId) && inc().bookingId == blockId && matchAptBkAfter(blockId, inc()))
+    || (iSt('blocked_by_owner') && isMe(inc().ownerId) && inc().bookingId == '' && inc().renterId == ''
+     && docEx('apartmentListings', inc().listingId) && docGet('apartmentListings', inc().listingId).ownerId == uid())
+   );
+   allow update: if ver() && kpTs() && chgSt()
+    && iStI(['pending', 'confirmed', 'blocked_by_owner', 'cancelled']) && (
+    scAp()
+    || (isMe(ex().renterId) && eSt('pending') && stC())
+    || (isMe(ex().ownerId) && eSt('blocked_by_owner') && stC())
+   );
+   allow delete: if ver() && (scAp() || (isMe(ex().ownerId) && eSt('blocked_by_owner')));
+  }
+  match /sanadNotifications/{notificationId} {
+   allow read: if ver() && ((ex().recipientUid != '' && isMe(ex().recipientUid)) || (ex().recipientScope != '' && isSup()));
+   allow create: if ver() && isValidSanadNotification(inc())
+    && vid(notificationId) && isMe(inc().senderUid) && !inc().read && cNow();
+   allow update: if ver() && inc().createdAt == ex().createdAt && inc().read is bool && chg(['read'])
+    && ((ex().recipientUid != '' && isMe(ex().recipientUid)) || (ex().recipientScope != '' && isSup()));
+   allow delete: if ver() && ((ex().recipientUid != '' && isMe(ex().recipientUid)) || isSup());
+  }
+  match /jobApplications/{applicationId} {
+   allow read: if ver() && (isMe(ex().applicantUid) || ceoHr());
+   allow create: if ver() && vid(applicationId) && isValidJobApp(inc()) && frTs();
+   allow update: if hasEm() && kpTs() && (
+    (siteOwn()
+     && chg(['status', 'ownerReply', 'reviewedByName', 'onboardedEmail', 'onboardedRole', 'onboardedAt', 'updatedAt'])
+     && iStI(['pending', 'under_review', 'accepted', 'rejected']))
+    || (isSupRoles(['ceo', 'internal_hr'])
+     && chg(['hrRecommendation', 'hrScreeningNote', 'hrScreenedByName', 'updatedAt'])
+     && inc().get('hrRecommendation', '') in ['', 'recommended', 'hold', 'not_suitable'])
+   );
+   allow delete: if ver() && (siteOwn() || (isMe(ex().applicantUid) && eSt('pending')));
+  }
+  match /staffShiftLogs/{logId} {
+   allow read: if anyStaff();
+   allow create: if anyStaff() && vid(logId) && isValidShiftLog(inc()) && frTs();
+   allow update: if hasEm() && (isMe(ex().staffUid) || opsHr())
+    && kpTs() && iStI(['active', 'completed']) && n0(inc().durationMinutes, 2000)
+    && chg(['status', 'checkOutAt', 'durationMinutes', 'handoverSummary', 'pendingItemsNote', 'updatedAt']);
+   allow delete: if ownOrRoles(['internal_hr']);
+  }
+  match /staffTasks/{taskId} {
+   allow read: if anyStaff();
+   allow create: if opsHr() && vid(taskId) && isValidStaffTask(inc()) && frTs();
+   allow update: if anyStaff() && kpTs() && iStI(['todo', 'in_progress', 'done']) && (
+     ((ex().assigneeDocId == 'all' || ex().assigneeDocId == myEmId()) && chg(['status', 'completionNote', 'completedByName', 'updatedAt']))
+     || (opsHr() && inc().priority in ['normal', 'urgent']
+      && chg(['title', 'description', 'priority', 'dueDate', 'status', 'completionNote', 'completedByName', 'assigneeDocId', 'assigneeName', 'updatedAt']))
+    );
+   allow delete: if opsHr();
+  }
+  match /staffAnnouncements/{announcementId} {
+   allow read: if anyStaff();
+   allow create: if opsHr() && vid(announcementId) && isValidStaffAnn(inc()) && frTs();
+   allow update: if anyStaff() && kpTs() && (
+    (chg(['acknowledgedBy', 'updatedAt']) && inc().acknowledgedBy is list && inc().acknowledgedBy.size() <= 80 && inc().acknowledgedBy.size() >= ex().acknowledgedBy.size())
+    || (opsHr() && inc().pinned is bool
+     && inc().audience in ['all_staff', 'supervisors', 'customer_service'] && inc().priority in ['normal', 'urgent']
+     && chg(['title', 'body', 'audience', 'priority', 'pinned', 'updatedAt']))
+   );
+   allow delete: if opsHr();
+  }
+  match /adminAuditLogs/{logId} {
+   allow read: if ownOrRoles(['ceo', 'cfo', 'internal_hr']);
+   allow create: if anyStaff() && vid(logId) && isValidAuditLog(inc());
+   allow update: if false;
+   allow delete: if siteOwn();
+  }
+  function okOrdShip(d) {
+   return n0(d.codShippingFee, 1000) && n0(d.shippingTotal, 500000)
+    && isNum(d.finalTotal, 1, 6000000) && isNum(d.monthlyInstallment, 1, 6000000)
+    && oS0(d, 'shippingFeeNote', 240) && oS0(d, 'shippingFeeAdjustedBy', 120);
+  }
+  function okStSet(d, id) {
+   return d.updatedAt == now() && (
+    (siteOwn() && id == 'payment_accounts'
+     && only(d, ['instapayHandle', 'instapayAccountName', 'walletNumber', 'walletProviderLabel', 'notes', 'updatedBy', 'updatedAt'])
+     && s120(d.instapayHandle) && s120(d.instapayAccountName) && ph8(d.walletNumber))
+    || (scSt() && id == 'store_shipping'
+     && only(d, ['shippingFeeEgp', 'notes', 'updatedBy', 'updatedAt'])
+     && n0(d.shippingFeeEgp, 1000) && oS0(d, 'notes', 300) && s120(d.updatedBy))
+    || (scStMob() && id == 'mobile_accessories_hidden'
+     && only(d, ['hiddenProductIds', 'updatedBy', 'updatedAt'])
+     && d.hiddenProductIds is list && d.hiddenProductIds.size() <= 300 && s120(d.updatedBy))
+   );
+  }
+  match /storeSettings/{settingId} {
+   allow get: if settingId in ['payment_accounts', 'store_shipping', 'mobile_accessories_hidden'];
+   allow create, update: if okStSet(inc(), settingId);
+   allow delete: if siteOwn();
+  }
+  match /servicePayments/{paymentId} {
+   allow read: if anyStaff() || (ver() && meC());
+   allow create: if ver() && vid(paymentId) && meIncC() && frTs()
+    && only(inc(), [
+     'serviceType', 'serviceLabelAr', 'requestId', 'requestNumber', 'customerId',
+     'customerName', 'customerPhone', 'paymentMethod', 'amountEgp', 'paymentStatus',
+     'transferChannel', 'transferReference', 'transferReceiptUrl', 'transferReviewNote',
+     'transferReviewedBy', 'paymobIntentionId', 'paymobTransactionId',
+     'paymobCardBrand', 'paymobCardLast4', 'createdAt', 'updatedAt'
+    ])
+    && inc().paymentMethod in ['instapay_wallet', 'visa']
+    && inc().paymentStatus in ['pending_transfer', 'pending_review', 'pending_visa']
+    && n0(inc().amountEgp, 50000000)
+    && (inc().transferReceiptUrl == '' || isValidReceiptImg(inc().transferReceiptUrl));
+   allow update: if kpTs() && inc().customerId == ex().customerId && inc().paymentMethod == ex().paymentMethod
+    && n0(inc().amountEgp, 50000000) && (
+    (anyStaff() && isSvcPaySt(inc().paymentStatus)
+     && chg(['paymentStatus', 'transferReviewNote', 'transferReviewedBy', 'transferReviewedAt', 'paymobTransactionId', 'paymobCardBrand', 'paymobCardLast4', 'amountEgp', 'updatedAt']))
+    || (ver() && meC() && (ex().amountEgp == 0 || inc().amountEgp == ex().amountEgp) && (
+     (ex().paymentMethod == 'instapay_wallet' && ex().paymentStatus in ['pending_transfer', 'rejected']
+      && inc().paymentStatus == 'pending_review' && isTransferChannel(inc().transferChannel)
+      && oS0(inc(), 'transferReference', 80) && isValidReceiptImg(inc().transferReceiptUrl)
+      && chg(['paymentStatus', 'transferChannel', 'transferReference', 'transferReceiptUrl', 'transferReviewNote', 'transferReviewedBy', 'amountEgp', 'updatedAt']))
+     || (ex().paymentMethod == 'visa' && ex().paymentStatus == 'pending_visa'
+      && chg(['paymentStatus', 'paymobIntentionId', 'paymobTransactionId', 'paymobCardBrand', 'paymobCardLast4', 'amountEgp', 'updatedAt'])
+      && (inc().paymentStatus == 'pending_visa'
+       || (inc().paymentStatus == 'paid' && ex().paymobIntentionId != ''
+        && inc().paymobTransactionId is string && inc().paymobTransactionId.matches('^[0-9]{5,24}$'))))
+    ))
+   );
+   allow delete: if siteOwn();
+  }
+  match /servicePaymentStatuses/{paymentId} {
+   allow get: if ver();
+   allow create, update: if ver() && vid(paymentId)
+    && only(inc(), ['customerId', 'paymentMethod', 'paymentStatus', 'updatedAt'])
+    && vid(inc().customerId) && inc().paymentMethod in ['instapay_wallet', 'visa']
+    && isSvcPaySt(inc().paymentStatus)
+    && uNow()
+    && (
+     anyStaff()
+     || (meIncC() && (resource == null || meC()) && (
+      (inc().paymentMethod == 'instapay_wallet' && inc().paymentStatus in ['pending_transfer', 'pending_review'])
+      || (inc().paymentMethod == 'visa' && (
+       inc().paymentStatus == 'pending_visa'
+       || (inc().paymentStatus == 'paid' && docEx('servicePayments', paymentId)
+        && docGet('servicePayments', paymentId).paymentStatus == 'paid')
+      ))
+     ))
+    );
+   allow delete: if siteOwn();
+  }
+ }
+}

@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["REPLACE_WITH_APPLE_TEAM_ID.com.amwajmall.sanad"],
+        "components": [
+          {
+            "/": "/*",
+            "comment": "Matches all Sanad storefront paths for iOS Universal Links"
+          }
+        ]
+      }
+    ]
+  }
+}

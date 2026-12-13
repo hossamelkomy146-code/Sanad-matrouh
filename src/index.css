@@ -1,0 +1,825 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cairo', 'IBM Plex Sans Arabic', sans-serif;
+    --font-sans: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  body, #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-nums {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .sanad-card-perf {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 340px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .sanad-invoice-printable,
+  .sanad-invoice-printable *,
+  .sanad-report-printable,
+  .sanad-report-printable * {
+    visibility: visible;
+  }
+  .sanad-invoice-printable {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    padding: 24px !important;
+  }
+  .sanad-report-printable {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #13202c !important;
+    padding: 16px !important;
+  }
+  .sanad-report-printable tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* --- SANAD Mobile & Desktop Dark Mode Theme --- */
+html.dark-mode {
+  color-scheme: dark;
+}
+
+html.dark-mode body,
+html.dark-mode .bg-\[\#F7F8FA\] {
+  background-color: #0b1219 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark-mode .bg-white {
+  background-color: #111b27 !important;
+}
+
+html.dark-mode .bg-\[\#F8F9FA\],
+html.dark-mode .bg-\[\#F4F5F6\],
+html.dark-mode .bg-\[\#F1F3F5\],
+html.dark-mode .bg-slate-50,
+html.dark-mode .bg-slate-100 {
+  background-color: #162332 !important;
+}
+
+html.dark-mode .bg-white\/95,
+html.dark-mode .bg-white\/90 {
+  background-color: rgba(17, 27, 39, 0.95) !important;
+}
+
+html.dark-mode .border-slate-200,
+html.dark-mode .border-slate-200\/90,
+html.dark-mode .border-slate-200\/80,
+html.dark-mode .border-slate-100 {
+  border-color: #243447 !important;
+}
+
+html.dark-mode .text-\[\#13202C\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark-mode .text-slate-700,
+html.dark-mode .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark-mode .text-slate-500,
+html.dark-mode .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark-mode .hover\:bg-slate-50:hover,
+html.dark-mode .hover\:bg-slate-100:hover {
+  background-color: #1d2d40 !important;
+}
+
+html.dark-mode input,
+html.dark-mode textarea,
+html.dark-mode select {
+  background-color: #0f1924 !important;
+  color: #f1f5f9 !important;
+  border-color: #2b3f56 !important;
+}
+
+html.dark-mode input::placeholder,
+html.dark-mode textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark-mode .bg-amber-50,
+html.dark-mode .bg-amber-50\/70,
+html.dark-mode .bg-amber-50\/60,
+html.dark-mode .bg-amber-50\/40,
+html.dark-mode .bg-amber-50\/80,
+html.dark-mode .bg-amber-50\/90,
+html.dark-mode .bg-orange-50,
+html.dark-mode .bg-orange-50\/70 {
+  background-color: color-mix(in srgb, var(--sanad-accent) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--sanad-accent-bright) 38%, transparent) !important;
+}
+
+html.dark-mode .text-amber-950,
+html.dark-mode .text-amber-900,
+html.dark-mode .text-amber-800,
+html.dark-mode .text-orange-950,
+html.dark-mode .text-orange-900,
+html.dark-mode .text-\[\#9A4E12\],
+html.dark-mode .text-\[\#B45309\] {
+  color: var(--sanad-accent-bright) !important;
+}
+
+html.dark-mode .bg-emerald-50,
+html.dark-mode .bg-emerald-50\/50,
+html.dark-mode .bg-emerald-50\/60,
+html.dark-mode .bg-emerald-50\/70,
+html.dark-mode .bg-emerald-50\/80,
+html.dark-mode .bg-emerald-50\/90 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark-mode .border-emerald-200,
+html.dark-mode .border-emerald-200\/80,
+html.dark-mode .border-emerald-100 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark-mode .text-emerald-950,
+html.dark-mode .text-emerald-900,
+html.dark-mode .text-emerald-800,
+html.dark-mode .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+html.dark-mode .bg-rose-50,
+html.dark-mode .bg-rose-50\/50,
+html.dark-mode .bg-rose-50\/60,
+html.dark-mode .bg-rose-50\/70,
+html.dark-mode .bg-rose-50\/80,
+html.dark-mode .bg-rose-50\/90 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark-mode .border-rose-200,
+html.dark-mode .border-rose-200\/80,
+html.dark-mode .border-rose-200\/90,
+html.dark-mode .border-rose-100 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark-mode .text-rose-950,
+html.dark-mode .text-rose-900,
+html.dark-mode .text-rose-800,
+html.dark-mode .text-rose-700 {
+  color: #fda4af !important;
+}
+
+html.dark-mode .bg-sky-50,
+html.dark-mode .bg-sky-50\/50,
+html.dark-mode .bg-sky-50\/60,
+html.dark-mode .bg-sky-50\/70,
+html.dark-mode .bg-sky-50\/80 {
+  background-color: rgba(14, 165, 233, 0.14) !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+
+html.dark-mode .border-sky-200,
+html.dark-mode .border-sky-200\/80 {
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+
+html.dark-mode .text-sky-950,
+html.dark-mode .text-sky-900,
+html.dark-mode .text-sky-800,
+html.dark-mode .text-sky-700,
+html.dark-mode .text-\[\#0C4A6E\] {
+  color: #7dd3fc !important;
+}
+
+html.dark-mode .bg-indigo-50,
+html.dark-mode .bg-indigo-50\/60,
+html.dark-mode .bg-indigo-50\/70,
+html.dark-mode .bg-violet-50,
+html.dark-mode .bg-violet-50\/60,
+html.dark-mode .bg-violet-50\/70,
+html.dark-mode .bg-purple-50,
+html.dark-mode .bg-purple-50\/70 {
+  background-color: rgba(99, 102, 241, 0.15) !important;
+  border-color: rgba(129, 140, 248, 0.35) !important;
+}
+
+html.dark-mode .border-indigo-200,
+html.dark-mode .border-violet-200,
+html.dark-mode .border-purple-200 {
+  border-color: rgba(129, 140, 248, 0.35) !important;
+}
+
+html.dark-mode .text-indigo-950,
+html.dark-mode .text-indigo-900,
+html.dark-mode .text-indigo-800,
+html.dark-mode .text-indigo-700,
+html.dark-mode .text-violet-950,
+html.dark-mode .text-violet-900,
+html.dark-mode .text-violet-800,
+html.dark-mode .text-purple-900 {
+  color: #c7d2fe !important;
+}
+
+html.dark-mode .border-amber-200,
+html.dark-mode .border-amber-200\/80,
+html.dark-mode .border-orange-200 {
+  border-color: color-mix(in srgb, var(--sanad-accent-bright) 38%, transparent) !important;
+}
+
+html.dark-mode .text-slate-900,
+html.dark-mode .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+/* Preserve crisp dark text inside pure white badges/buttons or QR card */
+html.dark-mode .sanad-light-surface {
+  background-color: #ffffff !important;
+  color: #13202c !important;
+}
+
+/* Soft light site-theme tint surface for background-free category icons */
+.sanad-cat-icon-surface {
+  background-color: var(--sanad-accent-soft, #FFF7ED);
+  border-color: color-mix(in srgb, var(--sanad-accent, #D9530F) 16%, transparent);
+}
+
+html.dark-mode .sanad-cat-icon-surface {
+  background-color: color-mix(in srgb, var(--sanad-accent-soft, #FFF7ED) 92%, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--sanad-accent, #D9530F) 32%, transparent) !important;
+}
+
+/* --- SANAD Dynamic Site Theme Color System (Orange Default · Red · Green · Blue · Pink) --- */
+:root,
+html[data-site-theme="orange"] {
+  --sanad-accent: #D9530F;
+  --sanad-accent-hover: #B84208;
+  --sanad-accent-deep: #9A3412;
+  --sanad-accent-bright: #FB923C;
+  --sanad-accent-grad-end: #F97316;
+  --sanad-accent-soft: #FFF7ED;
+  --color-amber-50: #fff7ed;
+  --color-amber-100: #ffedd5;
+  --color-amber-200: #fed7aa;
+  --color-amber-300: #fdba74;
+  --color-amber-400: #fb923c;
+  --color-amber-500: #f97316;
+  --color-amber-600: #ea580c;
+  --color-amber-700: #c2410c;
+  --color-amber-800: #9a3412;
+  --color-amber-900: #7c2d12;
+  --color-amber-950: #431407;
+  --color-orange-50: #fff7ed;
+  --color-orange-100: #ffedd5;
+  --color-orange-200: #fed7aa;
+  --color-orange-300: #fdba74;
+  --color-orange-400: #fb923c;
+  --color-orange-500: #f97316;
+  --color-orange-600: #ea580c;
+  --color-orange-700: #c2410c;
+  --color-orange-800: #9a3412;
+  --color-orange-900: #7c2d12;
+  --color-orange-950: #431407;
+}
+
+html[data-site-theme="red"] {
+  --sanad-accent: #DC2626;
+  --sanad-accent-hover: #B91C1C;
+  --sanad-accent-deep: #991B1B;
+  --sanad-accent-bright: #F87171;
+  --sanad-accent-grad-end: #EF4444;
+  --sanad-accent-soft: #FEF2F2;
+  --color-amber-50: #fef2f2;
+  --color-amber-100: #fee2e2;
+  --color-amber-200: #fecaca;
+  --color-amber-300: #fca5a5;
+  --color-amber-400: #f87171;
+  --color-amber-500: #ef4444;
+  --color-amber-600: #dc2626;
+  --color-amber-700: #b91c1c;
+  --color-amber-800: #991b1b;
+  --color-amber-900: #7f1d1d;
+  --color-amber-950: #450a0a;
+  --color-orange-50: #fef2f2;
+  --color-orange-100: #fee2e2;
+  --color-orange-200: #fecaca;
+  --color-orange-300: #fca5a5;
+  --color-orange-400: #f87171;
+  --color-orange-500: #ef4444;
+  --color-orange-600: #dc2626;
+  --color-orange-700: #b91c1c;
+  --color-orange-800: #991b1b;
+  --color-orange-900: #7f1d1d;
+  --color-orange-950: #450a0a;
+}
+
+html[data-site-theme="green"] {
+  --sanad-accent: #059669;
+  --sanad-accent-hover: #047857;
+  --sanad-accent-deep: #065F46;
+  --sanad-accent-bright: #34D399;
+  --sanad-accent-grad-end: #10B981;
+  --sanad-accent-soft: #ECFDF5;
+  --color-amber-50: #ecfdf5;
+  --color-amber-100: #d1fae5;
+  --color-amber-200: #a7f3d0;
+  --color-amber-300: #6ee7b7;
+  --color-amber-400: #34d399;
+  --color-amber-500: #10b981;
+  --color-amber-600: #059669;
+  --color-amber-700: #047857;
+  --color-amber-800: #065f46;
+  --color-amber-900: #064e3b;
+  --color-amber-950: #022c22;
+  --color-orange-50: #ecfdf5;
+  --color-orange-100: #d1fae5;
+  --color-orange-200: #a7f3d0;
+  --color-orange-300: #6ee7b7;
+  --color-orange-400: #34d399;
+  --color-orange-500: #10b981;
+  --color-orange-600: #059669;
+  --color-orange-700: #047857;
+  --color-orange-800: #065f46;
+  --color-orange-900: #064e3b;
+  --color-orange-950: #022c22;
+}
+
+html[data-site-theme="blue"] {
+  --sanad-accent: #2563EB;
+  --sanad-accent-hover: #1D4ED8;
+  --sanad-accent-deep: #1E40AF;
+  --sanad-accent-bright: #60A5FA;
+  --sanad-accent-grad-end: #3B82F6;
+  --sanad-accent-soft: #EFF6FF;
+  --color-amber-50: #eff6ff;
+  --color-amber-100: #dbeafe;
+  --color-amber-200: #bfdbfe;
+  --color-amber-300: #93c5fd;
+  --color-amber-400: #60a5fa;
+  --color-amber-500: #3b82f6;
+  --color-amber-600: #2563eb;
+  --color-amber-700: #1d4ed8;
+  --color-amber-800: #1e40af;
+  --color-amber-900: #1e3a8a;
+  --color-amber-950: #172554;
+  --color-orange-50: #eff6ff;
+  --color-orange-100: #dbeafe;
+  --color-orange-200: #bfdbfe;
+  --color-orange-300: #93c5fd;
+  --color-orange-400: #60a5fa;
+  --color-orange-500: #3b82f6;
+  --color-orange-600: #2563eb;
+  --color-orange-700: #1d4ed8;
+  --color-orange-800: #1e40af;
+  --color-orange-900: #1e3a8a;
+  --color-orange-950: #172554;
+}
+
+html[data-site-theme="pink"] {
+  --sanad-accent: #DB2777;
+  --sanad-accent-hover: #BE185D;
+  --sanad-accent-deep: #9D174D;
+  --sanad-accent-bright: #F472B6;
+  --sanad-accent-grad-end: #EC4899;
+  --sanad-accent-soft: #FDF2F8;
+  --color-amber-50: #fdf2f8;
+  --color-amber-100: #fce7f3;
+  --color-amber-200: #fbcfe8;
+  --color-amber-300: #f9a8d4;
+  --color-amber-400: #f472b6;
+  --color-amber-500: #ec4899;
+  --color-amber-600: #db2777;
+  --color-amber-700: #be185d;
+  --color-amber-800: #9d174d;
+  --color-amber-900: #831843;
+  --color-amber-950: #500724;
+  --color-orange-50: #fdf2f8;
+  --color-orange-100: #fce7f3;
+  --color-orange-200: #fbcfe8;
+  --color-orange-300: #f9a8d4;
+  --color-orange-400: #f472b6;
+  --color-orange-500: #ec4899;
+  --color-orange-600: #db2777;
+  --color-orange-700: #be185d;
+  --color-orange-800: #9d174d;
+  --color-orange-900: #831843;
+  --color-orange-950: #500724;
+}
+
+/* Map Sanad brand orange hex utilities to the active site theme variables */
+html[data-site-theme] .bg-\[\#C86D24\],
+html[data-site-theme] .bg-\[\#D97706\],
+html[data-site-theme] .bg-\[\#EA580C\] {
+  background-color: var(--sanad-accent);
+}
+
+html[data-site-theme] .bg-\[\#C86D24\]\/10 {
+  background-color: color-mix(in srgb, var(--sanad-accent) 10%, transparent);
+}
+
+html[data-site-theme] .bg-\[\#C86D24\]\/15 {
+  background-color: color-mix(in srgb, var(--sanad-accent) 15%, transparent);
+}
+
+html[data-site-theme] .bg-\[\#C86D24\]\/20 {
+  background-color: color-mix(in srgb, var(--sanad-accent) 20%, transparent);
+}
+
+html[data-site-theme] .bg-\[\#AE5D1D\],
+html[data-site-theme] .bg-\[\#B45309\],
+html[data-site-theme] .hover\:bg-\[\#AE5D1D\]:hover,
+html[data-site-theme] .hover\:bg-\[\#B45F1D\]:hover,
+html[data-site-theme] .hover\:bg-\[\#B45309\]:hover {
+  background-color: var(--sanad-accent-hover);
+}
+
+html[data-site-theme] .hover\:bg-\[\#C86D24\]:hover {
+  background-color: var(--sanad-accent);
+}
+
+html[data-site-theme] .bg-\[\#F59E0B\] {
+  background-color: var(--sanad-accent-bright);
+}
+
+html[data-site-theme] .text-\[\#C86D24\],
+html[data-site-theme] .text-\[\#D97706\],
+html[data-site-theme] .text-\[\#EA580C\],
+html[data-site-theme] .hover\:text-\[\#C86D24\]:hover {
+  color: var(--sanad-accent);
+}
+
+html[data-site-theme] .text-\[\#9A4E12\],
+html[data-site-theme] .text-\[\#B45309\],
+html[data-site-theme] .hover\:text-\[\#9A4E12\]:hover {
+  color: var(--sanad-accent-deep);
+}
+
+html[data-site-theme] .text-\[\#F59E0B\],
+html[data-site-theme] .text-\[\#FCD34D\] {
+  color: var(--sanad-accent-bright);
+}
+
+html[data-site-theme] .border-\[\#C86D24\],
+html[data-site-theme] .border-t-\[\#C86D24\],
+html[data-site-theme] .border-b-\[\#C86D24\],
+html[data-site-theme] .hover\:border-\[\#C86D24\]:hover,
+html[data-site-theme] .focus\:border-\[\#C86D24\]:focus {
+  border-color: var(--sanad-accent);
+}
+
+html[data-site-theme] .border-\[\#C86D24\]\/60,
+html[data-site-theme] .hover\:border-\[\#C86D24\]\/60:hover,
+html[data-site-theme] .hover\:border-\[\#C86D24\]\/70:hover {
+  border-color: color-mix(in srgb, var(--sanad-accent) 65%, transparent);
+}
+
+html[data-site-theme] .border-\[\#C86D24\]\/40,
+html[data-site-theme] .border-\[\#C86D24\]\/30 {
+  border-color: color-mix(in srgb, var(--sanad-accent) 38%, transparent);
+}
+
+html[data-site-theme] .ring-\[\#C86D24\],
+html[data-site-theme] .focus\:ring-\[\#C86D24\]:focus {
+  --tw-ring-color: var(--sanad-accent);
+}
+
+html[data-site-theme] .ring-\[\#C86D24\]\/45,
+html[data-site-theme] .ring-\[\#C86D24\]\/30 {
+  --tw-ring-color: color-mix(in srgb, var(--sanad-accent) 45%, transparent);
+}
+
+html[data-site-theme] .from-\[\#C86D24\],
+html[data-site-theme] .from-\[\#EA580C\] {
+  --tw-gradient-from: var(--sanad-accent);
+}
+
+html[data-site-theme] .to-\[\#E68A35\],
+html[data-site-theme] .to-\[\#F59E0B\],
+html[data-site-theme] .via-\[\#E68A35\] {
+  --tw-gradient-to: var(--sanad-accent-grad-end);
+}
+
+html[data-site-theme] .fill-\[\#C86D24\] {
+  fill: var(--sanad-accent);
+}
+
+html[data-site-theme] ::selection {
+  background-color: color-mix(in srgb, var(--sanad-accent) 22%, transparent);
+}
+
+/* --- English LTR Language Typography & Alignment --- */
+html.lang-en {
+  --font-display: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif;
+}
+
+html.lang-en [dir="rtl"] {
+  direction: ltr;
+}
+
+html.lang-en .text-right {
+  text-align: left;
+}
+
+/* --- Dynamic Homepage Product Card Shine & Animated Service Icons (GPU-Composited Only) --- */
+@keyframes sanad-card-glint {
+  0% {
+    transform: translateX(130%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.sanad-product-glint {
+  position: relative;
+  overflow: hidden;
+}
+
+.sanad-product-glint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  transform: translateX(130%) skewX(-22deg);
+  opacity: 0;
+}
+
+.group:hover .sanad-product-glint::after {
+  animation: sanad-card-glint 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes sanad-service-icon-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3.5px) rotate(-2deg);
+  }
+}
+
+.sanad-service-icon-idle {
+  animation: sanad-service-icon-float 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.group:hover .sanad-service-icon-idle,
+.group:focus-visible .sanad-service-icon-idle,
+.group:active .sanad-service-icon-idle {
+  animation-play-state: paused;
+}
+
+@keyframes sanad-header-logo-attention {
+  0%,
+  52%,
+  100% {
+    transform: translateY(0px) scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 rgba(200, 109, 36, 0));
+  }
+  58% {
+    transform: translateY(-1.5px) scale(1.06) rotate(-5.5deg);
+    filter: drop-shadow(0 3px 8px rgba(200, 109, 36, 0.42));
+  }
+  64% {
+    transform: translateY(-2px) scale(1.07) rotate(5deg);
+    filter: drop-shadow(0 4px 10px rgba(200, 109, 36, 0.48));
+  }
+  70% {
+    transform: translateY(-1px) scale(1.04) rotate(-2.5deg);
+    filter: drop-shadow(0 2px 6px rgba(200, 109, 36, 0.3));
+  }
+  76% {
+    transform: translateY(0px) scale(1.02) rotate(1deg);
+    filter: drop-shadow(0 1px 4px rgba(200, 109, 36, 0.14));
+  }
+  82% {
+    transform: translateY(0px) scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 rgba(200, 109, 36, 0));
+  }
+}
+
+@keyframes sanad-header-logo-sheen {
+  0%,
+  54% {
+    transform: translateX(140%) skewX(-24deg);
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.9;
+  }
+  74% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.sanad-header-logo-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.sanad-header-logo-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -10% 0;
+  width: 52%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.78) 45%,
+    rgba(245, 194, 122, 0.45) 60%,
+    transparent 100%
+  );
+  animation: sanad-header-logo-sheen 4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.sanad-header-logo-motion {
+  animation: sanad-header-logo-attention 4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center center;
+  will-change: transform, filter;
+}
+
+.sanad-header-logo-wrap:hover .sanad-header-logo-motion,
+.sanad-header-logo-wrap:active .sanad-header-logo-motion {
+  animation-play-state: paused;
+}
+
+@keyframes sanad-restaurant-icon-bob {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.025);
+  }
+}
+
+.sanad-restaurant-icon-float {
+  animation: sanad-restaurant-icon-bob 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.group:hover .sanad-restaurant-icon-float,
+.group:focus-visible .sanad-restaurant-icon-float,
+.group:active .sanad-restaurant-icon-float {
+  animation-play-state: paused;
+}
+
+@keyframes sanad-pharmacy-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.sanad-pharmacy-card-float {
+  animation: sanad-pharmacy-float 4.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sanad-pharmacy-card-float:hover,
+.sanad-pharmacy-card-float:focus-visible {
+  animation-play-state: paused;
+}
+
+html.dark-mode .sanad-pharmacy-shell {
+  background-color: #0e1c24 !important;
+  border-color: rgba(20, 184, 166, 0.28) !important;
+}
+
+html.dark-mode .sanad-pharmacy-chip {
+  background-color: #132833 !important;
+  border-color: rgba(45, 212, 191, 0.26) !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark-mode .sanad-pharmacy-chip:hover {
+  border-color: #2dd4bf !important;
+  background-color: #173340 !important;
+}
+
+html.dark-mode .sanad-pharmacy-stage {
+  background: rgba(20, 184, 166, 0.08) !important;
+  border-color: rgba(45, 212, 191, 0.22) !important;
+}
+
+html.dark-mode .sanad-pharmacy-mini-card {
+  background-color: rgba(17, 27, 39, 0.92) !important;
+  border-color: rgba(45, 212, 191, 0.26) !important;
+}
+
+html.dark-mode .sanad-pharmacy-price {
+  color: #5eead4 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sanad-service-icon-idle,
+  .sanad-header-logo-motion,
+  .sanad-header-logo-wrap::after,
+  .sanad-restaurant-icon-float,
+  .sanad-pharmacy-card-float,
+  .group:hover .sanad-product-glint::after {
+    animation: none !important;
+  }
+}

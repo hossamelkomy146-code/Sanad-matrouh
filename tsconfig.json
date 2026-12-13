@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "types": ["node", "vite/client", "google.maps"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "lucide-react": [
+        "./src/lib/lucide-icons.tsx"
+      ],
+      "firebase/app": [
+        "./node_modules/@firebase/app"
+      ],
+      "firebase/auth": [
+        "./node_modules/@firebase/auth"
+      ],
+      "firebase/firestore": [
+        "./node_modules/@firebase/firestore"
+      ],
+      "firebase/storage": [
+        "./node_modules/@firebase/storage"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "exclude": ["dist", "android"]
+}

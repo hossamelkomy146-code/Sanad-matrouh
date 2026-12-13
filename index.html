@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-site-theme="orange">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#D9530F" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('sanad_site_theme_v1');
+          var map = { orange: '#D9530F', red: '#DC2626', green: '#059669', blue: '#2563EB', pink: '#DB2777' };
+          if (t && map[t]) {
+            document.documentElement.setAttribute('data-site-theme', t);
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', map[t]);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="سند" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v2.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64-v2.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32-v2.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon-v2.ico" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="shortcut icon" href="/favicon-v2.ico" />
+    <link
+      rel="preload"
+      as="image"
+      href="/assets/aistudio/1796721320343_8888d5fb.jpg"
+      fetchpriority="high"
+    />
+    <title>شركة سند للتوريدات والتجارة الإلكترونية</title>
+    <meta
+      name="description"
+      content="تسوّق أكثر من 940 منتجاً غذائياً ومنزلياً وعناية عبر موقع وتطبيق شركة سند بخيارات سداد ميسرة طبقاً لأحكام الشريعة الإسلامية."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_EG" />
+    <meta property="og:site_name" content="شركة سند" />
+    <meta property="og:title" content="شركة سند للتوريدات والتجارة الإلكترونية" />
+    <meta
+      property="og:description"
+      content="تسوّق أكثر من 940 منتجاً غذائياً ومنزلياً وعناية عبر موقع وتطبيق شركة سند بخيارات سداد ميسرة طبقاً لأحكام الشريعة الإسلامية."
+    />
+    <meta property="og:image" content="/og-share-v2.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="شركة سند للتوريدات والتجارة الإلكترونية" />
+    <meta
+      name="twitter:description"
+      content="تسوّق أكثر من 940 منتجاً غذائياً ومنزلياً وعناية عبر موقع وتطبيق شركة سند بخيارات سداد ميسرة طبقاً لأحكام الشريعة الإسلامية."
+    />
+    <meta name="twitter:image" content="/og-share-v2.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "OnlineStore",
+            "name": "شركة سند للتوريدات والتجارة الإلكترونية",
+            "alternateName": "SANAD",
+            "description": "موقع وتطبيق متجر سند للموظفين والشركات من شركة سند للتوريدات والتجارة الإلكترونية (تأسست عام 2022) — تسوق ميسر طبقاً لأحكام الشريعة الإسلامية.",
+            "foundingDate": "2022",
+            "currenciesAccepted": "EGP",
+            "paymentAccepted": "Cash on Delivery, Visa, Mastercard, Meeza, InstaPay, Mobile Wallets, Payroll Deduction, 3-Month Sharia-Compliant Installments",
+            "image": "/og-share-v2.png",
+            "logo": "/pwa-512x512-v2.png"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "شركة سند",
+            "applicationCategory": "ShoppingApplication",
+            "operatingSystem": "All",
+            "inLanguage": "ar",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EGP"
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F7F8FA] text-[#13202C] antialiased selection:bg-[#C86D24]/20 selection:text-[#13202C]">
+    <div id="root"></div>
+    <script>
+      window.__sanadDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__sanadDeferredInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('sanad-pwa-ready'));
+      });
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "id": "/",
+  "name": "شركة سند للتوريدات والتجارة الإلكترونية",
+  "short_name": "سند",
+  "description": "متجر شركة سند للموظفين والشركات — تسوق ميسر طبقاً لأحكام الشريعة الإسلامية.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#F4F5F6",
+  "theme_color": "#D9530F",
+  "prefer_related_applications": false,
+  "categories": ["shopping", "food", "lifestyle"],
+  "shortcuts": [
+    {
+      "name": "عروض اليوم",
+      "short_name": "العروض",
+      "url": "/#/offers",
+      "icons": [{ "src": "/pwa-192x192-v2.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "المطاعم والكافيهات",
+      "short_name": "المطاعم",
+      "url": "/#/category/restaurants_cafes",
+      "icons": [{ "src": "/pwa-192x192-v2.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "تتبع الطلب",
+      "short_name": "تتبع الطلب",
+      "url": "/#/track",
+      "icons": [{ "src": "/pwa-192x192-v2.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "طلباتي",
+      "short_name": "طلباتي",
+      "url": "/#/orders",
+      "icons": [{ "src": "/pwa-192x192-v2.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/pwa-192x192-v2.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512-v2.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512-v2.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
